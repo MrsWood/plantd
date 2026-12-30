@@ -31,8 +31,14 @@ function normalizeGarden(data){
        !str(p.variety,80)||!str(p.notes,500)||!FLOWER_COLORS.includes(p.color)||!Number.isInteger(p.quantity)||p.quantity<1||p.quantity>10000||
        !date(p.planted)||!date(p.archived)||!num(p.x)||!num(p.y)||(p.featureId!==null&&!anchors.has(p.featureId)))throw Error('Invalid planting.');
     plantIds.add(p.id);
-    return {id:p.id,name:p.name.trim(),category:p.category,variety:p.variety.trim(),notes:p.notes.trim(),color:p.color,quantity:p.quantity,
+    const out={id:p.id,name:p.name.trim(),category:p.category,variety:p.variety.trim(),notes:p.notes.trim(),color:p.color,quantity:p.quantity,
       planted:p.planted,archived:p.archived,featureId:p.featureId,x:p.x,y:p.y};
+    // A reference is optional; existing garden backups remain valid.
+    if(p.catalogueId!==undefined){
+      if(!str(p.catalogueId,100,true)||!/^(usda|garden):[A-Za-z0-9_-]+$/.test(p.catalogueId)||!str(p.scientificName,220))throw Error('Invalid plant catalogue reference.');
+      out.catalogueId=p.catalogueId;out.scientificName=p.scientificName;
+    }
+    return out;
   });
   const out={version:2,features,plants};
   if(JSON.stringify(out).length>1500000)throw Error('Garden exceeds size limit.');
