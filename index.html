@@ -4,6 +4,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Plantd — Garden map</title>
 <link rel="stylesheet" href="styles.css">
+<script src="model.js" defer></script>
 <script src="garden.js" defer></script>
 </head>
 <body>
@@ -16,6 +17,7 @@
     <div class="heading"><h1>Garden map</h1><p id="garden-subtitle">Explore and reshape your garden.</p></div>
     <div class="controls">
       <button id="view" aria-pressed="true">Explore</button>
+      <button id="add-plant" class="primary">+ Plant</button>
       <button id="edit" aria-pressed="false">Edit layout</button>
       <button id="undo" disabled>Undo</button>
     </div>
@@ -27,6 +29,35 @@
       <div id="hint" class="hint">Drag the map to pan. Select a feature to view it.</div>
     </section>
     <aside class="panel">
+      <section id="plant-panel">
+        <div id="plant-form-wrap" hidden>
+          <h2 id="plant-form-title">New planting</h2>
+          <form id="plant-form">
+            <label for="plant-name">Plant</label>
+            <input id="plant-name" maxlength="80" placeholder="e.g. Daffodil, tomato, garlic" autocomplete="off" required>
+            <div id="suggestions" class="suggestions"></div>
+            <div class="form-row"><div><label for="plant-category">Icon</label><select id="plant-category"></select></div><div><label for="plant-qty">Quantity</label><input id="plant-qty" type="number" min="1" max="10000" required value="1"></div></div>
+            <label for="plant-date">Planted (leave blank if unknown)</label><input id="plant-date" type="date">
+            <p id="plant-location" class="small"></p>
+            <details id="plant-more"><summary>Variety, color &amp; notes</summary>
+              <label for="plant-variety">Variety</label><input id="plant-variety" maxlength="80" placeholder="Optional">
+              <label for="plant-color">Flower color</label><select id="plant-color"><option value="">Default</option><option value="yellow">Yellow</option><option value="pink">Pink</option><option value="white">White</option><option value="purple">Purple</option><option value="red">Red</option><option value="orange">Orange</option><option value="blue">Blue</option></select>
+              <label for="plant-notes">Notes</label><textarea id="plant-notes" maxlength="500" rows="2" placeholder="Optional"></textarea>
+            </details>
+            <button type="submit" class="primary" id="save-plant">Save planting</button>
+            <button type="button" id="cancel-plant">Cancel</button>
+          </form>
+          <div id="plant-edit-actions" class="feature-buttons" hidden>
+            <button id="move-plant">Move on map</button><button id="duplicate-plant">Duplicate</button><button id="archive-plant">Archive</button>
+          </div>
+        </div>
+        <div id="plant-browser">
+          <h2>Plantings <span id="plant-count" class="small"></span></h2>
+          <input id="plant-search" type="search" placeholder="Find a plant…" aria-label="Find a plant">
+          <div class="filter-row"><select id="plant-filter" aria-label="Plant history"><option value="active">Growing</option><option value="archived">Archived</option><option value="all">All plantings</option></select><button id="clear-nearby" hidden>Show all locations</button></div>
+          <div id="plant-list" class="plant-list"></div>
+        </div>
+      </section>
       <div id="selection"><h2>Garden features</h2><p>Select a bed, pot or building on the map.</p></div>
       <div id="selected-tools" hidden>
         <label for="feature-name">Name</label><input id="feature-name" maxlength="80">
@@ -34,11 +65,11 @@
       </div>
       <div class="edit-only" hidden>
         <h2>Add a feature</h2>
-        <div class="feature-buttons"><button data-add="bed">Freeform bed</button><button data-add="raised">Raised bed</button><button data-add="pot">Pot</button><button data-add="deck">Deck / patio</button><button data-add="house">Building</button><button data-add="path">Path</button></div>
+        <div class="feature-buttons"><button data-add="bed">Freeform bed</button><button data-add="raised">Raised bed</button><button data-add="pot">Pot</button><button data-add="deck">Deck / patio</button><button data-add="house">Building</button><button data-add="path">Path</button><button data-add="boundary">Property outline</button></div>
         <div id="draw-actions" hidden><button id="finish">Finish outline</button><button id="cancel">Cancel</button></div>
       </div>
       <div class="legend"><span><i class="bed"></i> Planting bed</span><span><i class="raised"></i> Raised bed</span><span><i class="pot"></i> Container</span><span><i class="hard"></i> Hardscape</span></div>
-      <div class="data-tools"><button id="export">Export backup</button><label for="import" class="button">Restore backup</label><input type="file" id="import" accept=".json,application/json" hidden><button id="reset" class="subtle">Reset sample</button><button id="blank" class="subtle">Start blank</button><button id="sync" hidden>Reload saved layout</button><button id="retry" hidden>Retry save</button></div>
+      <div class="data-tools"><button id="export">Export backup</button><button id="export-csv">Export plant list</button><label for="import" class="button">Restore backup</label><input type="file" id="import" accept=".json,application/json" hidden><button id="reset" class="subtle">Reset sample</button><button id="blank" class="subtle">Start blank</button><button id="sync" hidden>Reload saved garden</button><button id="retry" hidden>Retry save</button></div>
       <p class="small" id="storage-note"></p>
     </aside>
   </div>
