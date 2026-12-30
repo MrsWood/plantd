@@ -15,3 +15,10 @@ See [REQUIREMENTS.md](REQUIREMENTS.md), [ARCHITECTURE.md](ARCHITECTURE.md), [ROA
 
 ## Private Apps Script deployment
 See [installation instructions](apps-script/README.md) and the generated [Code.gs](apps-script/Code.gs).
+
+## Full plant catalogue
+The private app optionally searches a separate Plant Catalogue spreadsheet tab, built from the official USDA PLANTS checklist and characteristic search data and source-attributed regional Extension planting windows. To rebuild the CSV:
+```sh
+python tools/build-catalogue.py --cache /tmp/plantd-source --output plantd-plant-catalogue.csv
+```
+The generator downloads public source inputs; the app itself never needs to contact the USDA. See data/regional-seasons.json for seasonal sources. The generated CSV currently has 49,086 total records (48,994 USDA accepted taxon records plus 92 garden profiles), 1,977 reproductive/flowering periods, 2,092 mature height ranges and 91 regional planting schedules. Absence of a value means unknown, not a biological absence. Some taxa are not ornamental or edible; checklist inclusion is not a local planting recommendation. USDA 'Bloom Period' includes reproductive-season records for plants such as conifers; planting timing varies by location, cultivar and weather. A garden-profile record may describe a horticultural group rather than one species. 
