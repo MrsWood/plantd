@@ -16,8 +16,9 @@
 
 ## 3. Usability and persistence
 - [ ] Test 5–15-second plant entry; refine controls.
-- [ ] Private Apps Script/Sheets backend and cross-device synchronization.
+- [x] Initial private Apps Script/Sheets layout adapter with revision conflict protection and mock tests.
+- [ ] Deploy and verify cross-device layout saves; plant record synchronization remains pending.
 - [ ] Validate permissions, backups and restore.
 - [ ] GitHub Pages demo, private live deployment.
 
-The prototype currently implements layout only; it is not a complete garden tracker. Browser QA remains outstanding. The public demo must never contain a real garden layout.
+The prototype currently implements layout only; it is not a complete garden tracker. Browser QA and real Google deployment verification remain outstanding. The public demo must never contain a real garden layout.
