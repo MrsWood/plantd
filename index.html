@@ -37,6 +37,10 @@
             <label for="plant-name">Plant</label>
             <input id="plant-name" maxlength="80" placeholder="e.g. Daffodil, tomato, garlic" autocomplete="off" required>
             <div id="suggestions" class="suggestions"></div>
+            <button id="catalogue-search" type="button" hidden>Search full catalogue</button>
+            <p id="catalogue-status" class="small" aria-live="polite"></p>
+            <div id="catalogue-results" class="suggestions"></div>
+            <div id="catalogue-season" class="catalogue-season small" hidden></div>
             <div class="form-row"><div><label for="plant-category">Icon</label><select id="plant-category"></select></div><div><label for="plant-qty">Quantity</label><input id="plant-qty" type="number" min="1" max="10000" required value="1"></div></div>
             <label for="plant-date">Planted (leave blank if unknown)</label><input id="plant-date" type="date">
             <p id="plant-location" class="small"></p>
