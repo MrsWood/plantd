@@ -45,6 +45,27 @@ assert.equal(run('locationAt({x:160,y:100}).featureId'),'p1');
 run("addedPot.onclick()");assert.equal(state().features.at(-1).r,3);
 run("el('plant-name').value='magnolia trees';chooseSuggestions()");assert(nodes.get('suggestions').children.some(b=>b.textContent.includes('Magnolia')));
 run("el('plant-name').value='redwood trees';chooseSuggestions()");assert(nodes.get('suggestions').children.some(b=>b.textContent.includes('Redwood')||b.textContent.includes('redwood')));
+// Test the JSON transport parser without mutating garden state.
+assert.equal(run('decodeGardenReply(JSON.stringify({revision:0,data:null})).data'),null);
+assert.equal(run('decodeGardenReply(JSON.stringify({revision:12,data})).data.plants.length'),state().plants.length);
+assert.throws(()=>run('decodeGardenReply({revision:12,data})'),/Unexpected response format/);
+assert.throws(()=>run('decodeGardenReply(JSON.stringify({revision:12,data:null}))'),/Missing saved garden/);
+assert.throws(()=>run('decodeGardenReply(JSON.stringify({revision:12,data:{version:2,features:[]}}))'),/Invalid garden format/);
+assert.equal(run('loadErrorMessage({message:"Error: Stored garden metadata is invalid. Do not overwrite it."})'),'Stored garden metadata is invalid.');
+assert.equal(run('loadErrorMessage({message:"Unrecognized backend exception containing private details"})'),'The Google Sheets request failed. Check the script execution log.');
+// A mocked active Apps Script browser session checks load and save acknowledgements.
+let reply=JSON.stringify({revision:12,data:state()});let saved=null;
+const bridge={withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(fn){this.failure=fn;return this;},readGardenJson(){this.success(reply);},saveGardenJson(json,rev){saved=JSON.parse(json);this.success(JSON.stringify({ok:true,revision:rev+1}));}};
+const cloudCtx=vm.createContext({document,window:{innerWidth:390,addEventListener(){}},localStorage:{getItem:()=>null,setItem(){}},google:{script:{run:bridge}},console,confirm:()=>true,addedPot});
+vm.runInContext(fs.readFileSync('model.js','utf8')+'\n'+fs.readFileSync('garden.js','utf8'),cloudCtx);
+const c=s=>vm.runInContext(s,cloudCtx);
+assert.equal(c('cloudReady'),true);assert.equal(c('revision'),12);assert.equal(c('data.features.length'),state().features.length);
+c("setMode('edit');selected=data.features.find(f=>f.type==='pot').id;resizePot(6)");
+assert.equal(c('revision'),13);assert(saved.features.some(f=>f.type==='pot'&&f.r===6));
+reply=JSON.stringify({revision:13,data:{version:2,features:[]}});
+c('loadCloud()');assert.equal(c('cloudReady'),false);assert.equal(c("el('add-plant').disabled"),true);assert.equal(c("el('undo').disabled"),true);
+assert.match(nodes.get('save-status').textContent,/Invalid garden format/);
+console.log('PASS: JSON transport, mocked live load and save, invalid response diagnostics and read-only failure.');
 console.log('Catalogue:',run('catalogue.length'),'entries');
 console.log('PASS: small adjustable pots, anchored plant resize, nearby pot tap, label preference, magnolia/redwood search.');
 console.log('PASS: DOM-shim app initialization, v1 local migration, quick add, catalogue, quantities, relative location, clustering, duplicate, move, archive/restore, detach/undo, local persistence.');
