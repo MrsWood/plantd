@@ -17,16 +17,38 @@ const types={bed:['Planting bed','#a5bd91','#79996c'],raised:['Raised bed','#c9a
 const el=id=>document.getElementById(id), map=el('map'), clone=x=>JSON.parse(JSON.stringify(x));
 function valid(d){try{normalizeGarden(d);return true;}catch{return false;}}
 const cloud = typeof google !== 'undefined' && !!google.script?.run;
-let data=sample(), cloudReady=!cloud, revision=0, pending=null, saving=false, blocked=false, conflict=false;
+let data=cloud?{version:2,features:[],plants:[]}:sample(), cloudReady=!cloud, revision=0, pending=null, saving=false, blocked=false, conflict=false;
 if(!cloud){try{const saved=JSON.parse(localStorage.getItem(KEY));if(valid(saved))data=normalizeGarden(saved);}catch{}}
 let showLabels=false;try{showLabels=localStorage.getItem(LABEL_KEY)==='true';}catch{}
 let mode='view',selected=null,drawing=null,drag=null,history=[],draft=null,nearby=null,clusterMap=new Map(),v={x:0,y:0,w:900,h:660};
 function snap(){history.push(clone(data));if(history.length>40)history.shift();el('undo').disabled=false;}
 function status(message){el('save-status').textContent=message;}
+function decodeGardenReply(raw){
+  if(typeof raw!=='string')throw Error('Unexpected response format. Refresh the app.');
+  let result;try{result=JSON.parse(raw);}catch{throw Error('Unreadable server response.');}
+  if(!result||!Number.isSafeInteger(result.revision)||result.revision<0)throw Error('Missing or invalid garden revision.');
+  if(!Object.hasOwn(result,'data'))throw Error('Missing garden data in the server response.');
+  if(result.data===null){
+    if(result.revision!==0)throw Error('Missing saved garden data.');
+  }else{
+    try{result.data=normalizeGarden(result.data);}catch(e){throw Error(e.message);}
+  }
+  return result;
+}
+function loadErrorMessage(error){
+  const message=String(error?.message||'');
+  // Recognize only known messages; avoid exposing sheet identifiers or arbitrary server details.
+  for(const known of ['Access denied','Plantd is not set up','Stored garden metadata is invalid','Invalid garden format','Invalid garden feature','Invalid pot','Invalid outline','Invalid version 1 backup','Too many plantings','Invalid planting','Garden exceeds size limit']){
+    if(message.includes(known))return known+'.';
+  }
+  if(message.includes('readGardenJson'))return 'The editor and server are out of sync. Refresh the app.';
+  return 'The Google Sheets request failed. Check the script execution log.';
+}
 function setCloudControls(){
   el('sync').hidden=!cloud;
   el('retry').hidden=!(cloud&&cloudReady&&blocked&&!conflict);
   el('sync').disabled=saving;
+  el('undo').disabled=!cloudReady||!history.length;
   for(const id of ['edit','add-plant','import','reset','blank','export','export-csv'])el(id).disabled=!cloudReady;
 }
 function persist(){
@@ -38,27 +60,33 @@ function persist(){
 function pump(){
   if(!cloudReady||saving||blocked||!pending)return;
   const payload=pending;pending=null;saving=true;status('Saving to Google Sheets…');setCloudControls();
-  google.script.run.withSuccessHandler(result=>{
+  google.script.run.withSuccessHandler(raw=>{
     saving=false;
-    if(!result?.ok){pending=pending||payload;blocked=true;conflict=true;status('Not saved — another device updated. Export, then reload.');setCloudControls();return;}
+    let result;try{result=typeof raw==='string'?JSON.parse(raw):null;}catch{}
+    if(!result||!Number.isSafeInteger(result.revision)||result.revision<0||typeof result.ok!=='boolean'){
+      pending=pending||payload;blocked=true;conflict=false;status('Save response unreadable — export a backup before reloading.');setCloudControls();return;
+    }
+    if(!result.ok){pending=pending||payload;blocked=true;conflict=!!result.conflict;status(conflict?'Not saved — another device updated. Export, then reload.':'Not saved — retry or export a backup.');setCloudControls();return;}
+    if(result.revision!==revision+1){pending=pending||payload;blocked=true;conflict=false;status('Save revision unexpected — export a backup before reloading.');setCloudControls();return;}
     revision=result.revision;setCloudControls();if(pending)pump();else status('Saved to Google Sheets');
   }).withFailureHandler(()=>{
     saving=false;pending=pending||payload;blocked=true;conflict=false;status('Not saved — retry or export a backup.');setCloudControls();
-  }).saveGarden(payload,revision);
+  }).saveGardenJson(JSON.stringify(payload),revision);
 }
 function loadCloud(){
   if(!cloud||saving)return;
   cloudReady=false;status('Loading from Google Sheets…');setCloudControls();setMode('view');
-  google.script.run.withSuccessHandler(result=>{
-    if(!result||!Number.isSafeInteger(result.revision)||result.revision<0|| (result.data!==null&&!valid(result.data))){
-      status('Could not load stored garden. Editing disabled.');return;
+  google.script.run.withSuccessHandler(raw=>{
+    let result;
+    try{result=decodeGardenReply(raw);}catch(error){
+      status('Could not load stored garden — '+error.message+' Editing disabled.');setCloudControls();return;
     }
-    data=result.data===null?sample():normalizeGarden(result.data);revision=result.revision;pending=null;blocked=false;conflict=false;cloudReady=true;history=[];selected=null;drawing=null;draft=null;nearby=null;
+    data=result.data===null?sample():result.data;revision=result.revision;pending=null;blocked=false;conflict=false;cloudReady=true;history=[];selected=null;drawing=null;draft=null;nearby=null;
     el('garden-subtitle').textContent=result.data===null?'Fictional sample — edit or import your own layout.':'Your private garden and plantings.';
     status(result.data===null?'No saved layout yet':'Loaded from Google Sheets');setCloudControls();render();
-  }).withFailureHandler(()=>{
-    status('Could not connect. Sign in with the owner account; reload to retry.');setCloudControls();
-  }).readGarden();
+  }).withFailureHandler(error=>{
+    status('Could not load stored garden — '+loadErrorMessage(error)+' Editing disabled.');setCloudControls();
+  }).readGardenJson();
 }
 el('garden-subtitle').textContent=cloud?'Private Google Sheets garden':'Fictional sample — explore and reshape it.';
 el('storage-note').textContent=cloud?'Private garden. Changes are saved to your Google spreadsheet. If a save conflicts, export before reloading.':'Prototype: changes save in this browser only. The garden shown is fictional. This public demo has no cloud connection.';
@@ -113,7 +141,7 @@ function render(){
   el('hint').textContent=mode==='place'||mode==='move'?'Tap the desired planting location. Drag to pan.':drawing?'Tap the outline points, then Finish outline.':mode==='edit'?'Select and drag a feature; adjust pot size or bed handles.':'Drag the map to pan. Select a feature to view it.';
   map.classList.toggle('editing',mode==='edit');map.classList.toggle('drawing',!!drawing);map.classList.toggle('placing',mode==='place'||mode==='move');
   updatePlantPanel();
-  el('undo').disabled=!history.length;
+  el('undo').disabled=!cloudReady||!history.length;
 }
 function setMode(m){
   if(m!=='view'&&!cloudReady)return;
@@ -178,7 +206,7 @@ el('pot-small').onclick=()=>resizePot(2);
 el('pot-medium').onclick=()=>resizePot(3);
 el('pot-large').onclick=()=>resizePot(6);
 el('delete').onclick=()=>{if(!selected||!confirm('Remove this feature? Its plants will stay in their current map positions. You can undo the change.'))return;snap();for(const p of data.plants.filter(p=>p.featureId===selected)){const [x,y]=plantPosition(p);p.x=x;p.y=y;p.featureId=null;}data.features=data.features.filter(f=>f.id!==selected);selected=null;persist();render();};
-el('undo').onclick=()=>{if(!history.length)return;data=history.pop();selected=null;drawing=null;draft=null;nearby=null;mode='view';el('view').setAttribute('aria-pressed','true');el('edit').setAttribute('aria-pressed','false');persist();render();};
+el('undo').onclick=()=>{if(!cloudReady||!history.length)return;data=history.pop();selected=null;drawing=null;draft=null;nearby=null;mode='view';el('view').setAttribute('aria-pressed','true');el('edit').setAttribute('aria-pressed','false');persist();render();};
 el('blank').onclick=()=>{if(!cloudReady||!confirm('Start a blank garden? This removes all plants and layout features. Export a backup first if needed.'))return;snap();data={version:2,features:[],plants:[]};selected=null;drawing=null;draft=null;nearby=null;persist();render();};
 el('reset').onclick=()=>{if(!cloudReady)return;if(!confirm('Replace your current garden (including plantings) with the fictional sample? Export a backup first if needed.'))return;snap();data=sample();selected=null;drawing=null;draft=null;nearby=null;persist();render();};
 el('export').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='plantd-garden.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
