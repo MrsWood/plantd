@@ -7,6 +7,7 @@ class Sheet {
   insertRowsAfter(row,count){assert.equal(row,this.capacity);this.capacity+=count;}
   getRange(row,col,height,width){return {
     getValues:()=>Array.from({length:height},(_,r)=>Array.from({length:width},(_,c)=>this.rows[row-1+r]?.[col-1+c]??'')),
+    getDisplayValues:()=>Array.from({length:height},(_,r)=>Array.from({length:width},(_,c)=>String(this.rows[row-1+r]?.[col-1+c]??''))),
     setValues:values=>{assert.equal(values.length,height);for(let r=0;r<height;r++){this.rows[row-1+r]??=[];for(let c=0;c<width;c++)this.rows[row-1+r][col-1+c]=values[r][c];}}
   };}
 }
@@ -48,4 +49,23 @@ assert.equal(sheet.getLastRow(),1);
 assert.deepEqual(run('JSON.parse(readGardenJson())'),{revision:10,data:{version:2,features:[],plants:[]}});
 assertThrows('saveGardenJson("not json",10)');
 assert(!locked);
+assert.deepEqual(run('JSON.parse(searchCatalogueJson("tomato"))'),{ok:false,code:'not_installed'});
+const cat=ss.insertSheet('Plant Catalogue');cat.rows=[['wrong']];
+assert.equal(run('JSON.parse(searchCatalogueJson("tomato"))').code,'invalid_catalogue');
+cat.rows=[run('CATALOGUE_HEADER'),
+  ['usda:SOLY2','garden tomato','Solanum lycopersicum L.','tomato | Lycopersicon esculentum','Solanaceae','other','','','','','','','','USDA'],
+  ['garden:tomato','Tomato','Solanum lycopersicum L.','','Solanaceae','tomato','','','','','[{"action":"Transplant","timing":"Late May"}]','Southeastern Wisconsin','Extension','Extension'],
+  ['usda:SESE3','redwood','Sequoia sempervirens','coast redwood','Cupressaceae','tree','Tree','Winter','USDA','200 - 250','','','','USDA']];
+let result=run('JSON.parse(searchCatalogueJson("tomato"))');
+assert.equal(result.count,2);assert.equal(result.results[0].catalogueId,'garden:tomato');assert.equal(result.results[0].plantingWindows[0].timing,'Late May');
+assert.equal(run('JSON.parse(searchCatalogueJson("Lycopersicon"))').results[0].catalogueId,'usda:SOLY2');
+assert.equal(run('JSON.parse(searchCatalogueJson("redwood trees"))').results[0].height,'200 - 250');
+assert.equal(run('JSON.parse(searchCatalogueJson("Sequoia sempervirens"))').count,1);
+assert.equal(run('JSON.parse(searchCatalogueJson("x"))').code,'invalid_query');
+active='other@example.invalid';assertThrows('searchCatalogueJson("redwood")');active='owner@example.invalid';
+ctx.input.plants[0].catalogueId='garden:garlic';ctx.input.plants[0].scientificName='Allium sativum L.';
+assert.deepEqual(run('saveGarden(input,10)'),{ok:true,revision:11});
+assert.equal(run('readGarden()').data.plants[0].catalogueId,'garden:garlic');
+assertThrows('saveGarden({...input,plants:[{...input.plants[0],catalogueId:"bad"}]},11)');
+console.log('PASS: catalogue tab availability, header, search ranking, aliases, tree lookup, owner guard, and linked planting round trip.');
 console.log('PASS: JSON transport, v1 migration, plant round trip, archive, stale revision, old client rejection, access, validation, deletion, lock release.');
