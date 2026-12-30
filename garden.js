@@ -1,7 +1,7 @@
 'use strict';
 // The demo is fictional. Never add an actual private property or garden record here.
 const NS='http://www.w3.org/2000/svg', KEY='plantd.layout.demo.v1';
-const sample=()=>({version:1,features:[
+const sample=()=>({version:2,plants:[],features:[
   {id:'home',type:'house',name:'Garden house',points:[[345,425],[665,425],[665,620],[345,620]]},
   {id:'path',type:'path',name:'Path',points:[[255,405],[345,405],[345,435],[255,435],[255,620],[225,620],[225,405]]},
   {id:'deck',type:'deck',name:'Terrace',points:[[345,345],[665,345],[665,425],[345,425]]},
@@ -13,26 +13,23 @@ const sample=()=>({version:1,features:[
   {id:'pot1',type:'pot',name:'Pot 1',x:380,y:375,r:18},
   {id:'pot2',type:'pot',name:'Pot 2',x:625,y:375,r:18}
 ]});
-const types={bed:['Planting bed','#a5bd91','#79996c'],raised:['Raised bed','#c9ab80','#987c54'],pot:['Pot','#b98363','#946248'],deck:['Deck / patio','#d5c4a9','#b69f80'],house:['Building','#bfc9c7','#899c99'],path:['Path','#d6d6ca','#b6b8a8']};
+const types={bed:['Planting bed','#a5bd91','#79996c'],raised:['Raised bed','#c9ab80','#987c54'],pot:['Pot','#b98363','#946248'],deck:['Deck / patio','#d5c4a9','#b69f80'],house:['Building','#bfc9c7','#899c99'],path:['Path','#d6d3ce','#b4b1aa'],boundary:['Property outline','#dce8d3','#718668']};
 const el=id=>document.getElementById(id), map=el('map'), clone=x=>JSON.parse(JSON.stringify(x));
-function valid(d){
-  const num=n=>Number.isFinite(n)&&Math.abs(n)<=100000;
-  return d&&d.version===1&&Array.isArray(d.features)&&d.features.length<=2000&&d.features.every(f=>f&&typeof f.id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(f.id)&&typeof f.name==='string'&&f.name.trim()&&f.name.length<=80&&Object.hasOwn(types,f.type)&&(f.type==='pot'?[f.x,f.y,f.r].every(num)&&f.r>=1&&f.r<=20000:Array.isArray(f.points)&&f.points.length>=3&&f.points.length<=500&&f.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(num))))&&new Set(d.features.map(f=>f.id)).size===d.features.length&&JSON.stringify(d).length<=1500000;
-}
+function valid(d){try{normalizeGarden(d);return true;}catch{return false;}}
 const cloud = typeof google !== 'undefined' && !!google.script?.run;
 let data=sample(), cloudReady=!cloud, revision=0, pending=null, saving=false, blocked=false, conflict=false;
-if(!cloud){try{const saved=JSON.parse(localStorage.getItem(KEY));if(valid(saved))data=saved;}catch{}}
-let mode='view',selected=null,drawing=null,drag=null,history=[],v={x:0,y:0,w:900,h:660};
+if(!cloud){try{const saved=JSON.parse(localStorage.getItem(KEY));if(valid(saved))data=normalizeGarden(saved);}catch{}}
+let mode='view',selected=null,drawing=null,drag=null,history=[],draft=null,nearby=null,clusterMap=new Map(),v={x:0,y:0,w:900,h:660};
 function snap(){history.push(clone(data));if(history.length>40)history.shift();el('undo').disabled=false;}
 function status(message){el('save-status').textContent=message;}
 function setCloudControls(){
   el('sync').hidden=!cloud;
   el('retry').hidden=!(cloud&&cloudReady&&blocked&&!conflict);
   el('sync').disabled=saving;
-  for(const id of ['edit','import','reset','blank'])el(id).disabled=!cloudReady;
+  for(const id of ['edit','add-plant','import','reset','blank','export','export-csv'])el(id).disabled=!cloudReady;
 }
 function persist(){
-  if(!valid(data)){status('Layout exceeds the supported limits — change or undo before saving.');return;}
+  if(!valid(data)){status('Garden exceeds the supported limits — change or undo before saving.');return;}
   if(!cloud){try{localStorage.setItem(KEY,JSON.stringify(data));status('Saved on this device');}catch{status('Not saved — export a backup');}return;}
   pending=clone(data);if(blocked){status(conflict?'Not saved — another device updated. Export, then reload.':'Not saved — retry or export a backup.');return;}
   pump();
@@ -53,18 +50,18 @@ function loadCloud(){
   cloudReady=false;status('Loading from Google Sheets…');setCloudControls();setMode('view');
   google.script.run.withSuccessHandler(result=>{
     if(!result||!Number.isSafeInteger(result.revision)||result.revision<0|| (result.data!==null&&!valid(result.data))){
-      status('Could not load stored layout. Editing disabled.');return;
+      status('Could not load stored garden. Editing disabled.');return;
     }
-    data=result.data===null?sample():result.data;revision=result.revision;pending=null;blocked=false;conflict=false;cloudReady=true;history=[];selected=null;drawing=null;
-    el('garden-subtitle').textContent=result.data===null?'Fictional sample — edit or import your own layout.':'Your private garden layout.';
+    data=result.data===null?sample():normalizeGarden(result.data);revision=result.revision;pending=null;blocked=false;conflict=false;cloudReady=true;history=[];selected=null;drawing=null;draft=null;nearby=null;
+    el('garden-subtitle').textContent=result.data===null?'Fictional sample — edit or import your own layout.':'Your private garden and plantings.';
     status(result.data===null?'No saved layout yet':'Loaded from Google Sheets');setCloudControls();render();
   }).withFailureHandler(()=>{
     status('Could not connect. Sign in with the owner account; reload to retry.');setCloudControls();
   }).readGarden();
 }
-el('garden-subtitle').textContent=cloud?'Private Google Sheets layout':'Fictional sample — explore and reshape it.';
-el('storage-note').textContent=cloud?'Private layout. Changes are saved to your Google spreadsheet. If a save conflicts, export before reloading.':'Prototype: changes save in this browser only. The garden shown is fictional. There is no cloud connection yet.';
-el('sync').onclick=()=>{if(pending&&!confirm('Reload the saved layout and discard unsaved changes? Export a backup first.'))return;loadCloud();};
+el('garden-subtitle').textContent=cloud?'Private Google Sheets garden':'Fictional sample — explore and reshape it.';
+el('storage-note').textContent=cloud?'Private garden. Changes are saved to your Google spreadsheet. If a save conflicts, export before reloading.':'Prototype: changes save in this browser only. The garden shown is fictional. This public demo has no cloud connection.';
+el('sync').onclick=()=>{if(pending&&!confirm('Reload the saved garden and discard unsaved changes? Export a backup first.'))return;loadCloud();};
 el('retry').onclick=()=>{if(blocked&&!conflict){blocked=false;setCloudControls();pump();}};
 window.addEventListener('beforeunload',e=>{if(cloud&&(saving||pending)){e.preventDefault();e.returnValue='';}});
 function svg(tag,attrs={},parent=map){const n=document.createElementNS(NS,tag);for(const [k,val] of Object.entries(attrs))n.setAttribute(k,val);parent.append(n);return n;}
@@ -74,45 +71,61 @@ function center(f){return f.type==='pot'?[f.x,f.y]:[0,1].map(i=>f.points.reduce(
 function render(){
   map.replaceChildren();setView();
   svg('rect',{x:0,y:0,width:900,height:660,rx:8,fill:'#e7eddf',stroke:'#aebda4','stroke-width':2});
-  for(const f of data.features){
+  for(const f of [...data.features].sort((a,b)=>Number(b.type==='boundary')-Number(a.type==='boundary'))){
     const [label,fill,stroke]=types[f.type], attrs={fill,stroke,'stroke-width':2,'data-id':f.id,class:'feature'+(f.id===selected?' selected':'')};
     const n=f.type==='pot'?svg('circle',{...attrs,cx:f.x,cy:f.y,r:f.r}):svg('polygon',{...attrs,points:f.points.map(p=>p.join(',')).join(' ')});
     svg('title',{},n).textContent=f.name;
     if(f.type==='pot')svg('circle',{cx:f.x,cy:f.y,r:f.r*.63,fill:'#79996c','pointer-events':'none'});
     const [x,y]=center(f);
-    if(f.type!=='pot'||v.w<780){svg('text',{x,y:f.type==='pot'?y+f.r+15:y+5,class:'map-label','font-size':f.type==='pot'?12:16}).textContent=f.name;}
+    if((f.type!=='boundary'||selected===f.id)&&(f.type!=='pot'||v.w<780)){svg('text',{x,y:f.type==='pot'?y+f.r+15:y+5,class:'map-label','font-size':f.type==='pot'?12:16}).textContent=f.name;}
     if(mode==='edit'&&selected===f.id&&f.type!=='pot')f.points.forEach((p,i)=>svg('circle',{cx:p[0],cy:p[1],r:Math.max(4,v.w/100),class:'handle','data-id':f.id,'data-vertex':i}));
   }
+  renderMarkers();
   if(drawing){svg('polyline',{points:drawing.points.map(p=>p.join(',')).join(' '),fill:'none',stroke:'#2f7b62','stroke-width':3,'stroke-dasharray':'7 4'});drawing.points.forEach(p=>svg('circle',{cx:p[0],cy:p[1],r:5,fill:'#fff',stroke:'#2f7b62','stroke-width':2}));}
   const f=data.features.find(x=>x.id===selected);el('selection').replaceChildren();
   const h=document.createElement('h2');h.textContent=f?types[f.type][0]:'Garden features';el('selection').append(h);
   const p=document.createElement('p');p.textContent=f?f.name:'Select a bed, pot or building on the map.';el('selection').append(p);
   el('selected-tools').hidden=!(mode==='edit'&&f&&!drawing);if(f&&document.activeElement!==el('feature-name'))el('feature-name').value=f.name;
   document.querySelector('.edit-only').hidden=mode!=='edit';el('draw-actions').hidden=!drawing;
-  el('hint').textContent=drawing?'Tap the outline points, then Finish outline.':mode==='edit'?'Select a feature; drag it or its white boundary handles.':'Drag the map to pan. Select a feature to view it.';
-  map.classList.toggle('editing',mode==='edit');map.classList.toggle('drawing',!!drawing);
+  el('hint').textContent=mode==='place'||mode==='move'?'Tap the desired planting location. Drag to pan.':drawing?'Tap the outline points, then Finish outline.':mode==='edit'?'Select a feature; drag it or its white boundary handles.':'Drag the map to pan. Select a feature to view it.';
+  map.classList.toggle('editing',mode==='edit');map.classList.toggle('drawing',!!drawing);map.classList.toggle('placing',mode==='place'||mode==='move');
+  updatePlantPanel();
   el('undo').disabled=!history.length;
 }
-function setMode(m){if(m==='edit'&&!cloudReady)return;mode=m;drawing=null;el('view').setAttribute('aria-pressed',m==='view');el('edit').setAttribute('aria-pressed',m==='edit');render();}
+function setMode(m){
+  if(m!=='view'&&!cloudReady)return;
+  mode=m;drawing=null;draft=null;nearby=null;selected=null;
+  el('view').setAttribute('aria-pressed',m==='view');el('edit').setAttribute('aria-pressed',m==='edit');render();
+}
 el('view').onclick=()=>setMode('view');el('edit').onclick=()=>setMode('edit');
+el('add-plant').onclick=()=>{if(!cloudReady)return;if(mode==='place'||mode==='move'){setMode('view');return;}setMode('place');map.scrollIntoView({block:'nearest'});};
 map.addEventListener('pointerdown',e=>{
   if(e.button!==0||drag)return;
   const p=coord(e),id=e.target.dataset.id;
+  const marker=e.target.closest('[data-marker]');
+  if(mode==='view'&&marker){const ids=clusterMap.get(marker.dataset.marker)||[];if(ids.length===1)openPlant(ids[0]);else{nearby=ids;draft=null;selected=null;render();scrollPanel();}return;}
+  if(mode==='place'||mode==='move'){drag={pointer:e.pointerId,pan:true,place:true,start:[p.x,p.y],client:[e.clientX,e.clientY],view:{...v}};map.setPointerCapture(e.pointerId);return;}
   if(drawing){if(drawing.points.length>=500){el('hint').textContent='Maximum outline points reached. Finish or cancel.';return;}drawing.points.push([p.x,p.y]);render();return;}
   const f=data.features.find(x=>x.id===id);
-  if(f){selected=id;
-    if(mode==='edit'){drag={pointer:e.pointerId,id,vertex:e.target.dataset.vertex,start:[p.x,p.y],original:clone(f),changed:false};map.setPointerCapture(e.pointerId);}
+  if(f){selected=id;draft=null;nearby=null;
+    if(mode==='edit'){drag={pointer:e.pointerId,id,vertex:e.target.dataset.vertex,start:[p.x,p.y],original:clone(f),plantOriginals:data.plants.filter(q=>q.featureId===id).map(clone),changed:false};map.setPointerCapture(e.pointerId);}
     render();return;
   }
   selected=null;drag={pointer:e.pointerId,pan:true,start:[p.x,p.y],client:[e.clientX,e.clientY],view:{...v}};map.setPointerCapture(e.pointerId);render();
 });
 map.addEventListener('pointermove',e=>{
   if(!drag||drag.pointer!==e.pointerId)return;
-  if(drag.pan){const inv=map.getScreenCTM().inverse(), dx=e.clientX-drag.client[0],dy=e.clientY-drag.client[1];v.x=drag.view.x-dx*inv.a-dy*inv.c;v.y=drag.view.y-dx*inv.b-dy*inv.d;setView();return;}
+  if(drag.pan){if(drag.place&&Math.hypot(e.clientX-drag.client[0],e.clientY-drag.client[1])<8&&!drag.moved)return;drag.moved=true;const inv=map.getScreenCTM().inverse(), dx=e.clientX-drag.client[0],dy=e.clientY-drag.client[1];v.x=drag.view.x-dx*inv.a-dy*inv.c;v.y=drag.view.y-dx*inv.b-dy*inv.d;setView();return;}
   const p=coord(e),f=data.features.find(x=>x.id===drag.id);if(!f)return;const dx=p.x-drag.start[0],dy=p.y-drag.start[1],o=drag.original;if(!drag.changed){if(Math.hypot(dx,dy)<.5)return;snap();drag.changed=true;}
-  if(f.type==='pot'){f.x=o.x+dx;f.y=o.y+dy;}else if(drag.vertex!==undefined){const i=Number(drag.vertex);f.points=o.points.map((q,j)=>j===i?[q[0]+dx,q[1]+dy]:q);}else f.points=o.points.map(q=>[q[0]+dx,q[1]+dy]);render();
+  if(f.type==='pot'){f.x=o.x+dx;f.y=o.y+dy;}else if(drag.vertex!==undefined){const i=Number(drag.vertex);f.points=o.points.map((q,j)=>j===i?[q[0]+dx,q[1]+dy]:q);const [ox,oy]=center(o),[nx,ny]=center(f);for(const old of drag.plantOriginals){const plant=data.plants.find(q=>q.id===old.id);plant.x=old.x+ox-nx;plant.y=old.y+oy-ny;}}else f.points=o.points.map(q=>[q[0]+dx,q[1]+dy]);render();
 });
-function end(e){if(!drag||drag.pointer!==e.pointerId)return;if(!drag.pan&&drag.changed){if(valid(data))persist();else{data=history.pop();status('Move exceeds the layout limits.');}}drag=null;render();}
+function end(e){
+  if(!drag||drag.pointer!==e.pointerId)return;
+  const d=drag;drag=null;
+  if(d.place&&!d.moved&&e.type==='pointerup'){const p=coord(e);placePlant(p);return;}
+  if(!d.pan&&d.changed){if(valid(data))persist();else{data=history.pop();status('Move exceeds the garden limits.');}}
+  render();
+}
 map.addEventListener('pointerup',end);map.addEventListener('pointercancel',end);map.addEventListener('lostpointercapture',end);
 function zoom(factor,point={x:v.x+v.w/2,y:v.y+v.h/2}){const w=Math.max(150,Math.min(1500,v.w*factor)),h=w*660/900;v={x:point.x+(v.x-point.x)*w/v.w,y:point.y+(v.y-point.y)*h/v.h,w,h};render();}
 el('plus').onclick=()=>zoom(.8);el('minus').onclick=()=>zoom(1.25);el('fit').onclick=()=>{v={x:0,y:0,w:900,h:660};render();};
@@ -126,12 +139,169 @@ document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{
 el('finish').onclick=()=>{if(!drawing||drawing.points.length<3){el('hint').textContent='Choose at least three outline points.';return;}snap();const f={id:uid(),type:drawing.type,name:'New '+types[drawing.type][0].toLowerCase(),points:drawing.points};data.features.push(f);selected=f.id;drawing=null;persist();render();};
 el('cancel').onclick=()=>{drawing=null;render();};
 el('feature-name').onchange=e=>{const f=data.features.find(x=>x.id===selected);if(f&&e.target.value.trim()){snap();f.name=e.target.value.trim();persist();render();}else render();};
-el('delete').onclick=()=>{if(!selected||!confirm('Remove this feature? You can undo the change.'))return;snap();data.features=data.features.filter(f=>f.id!==selected);selected=null;persist();render();};
-el('undo').onclick=()=>{if(!history.length)return;data=history.pop();selected=null;drawing=null;persist();render();};
-el('blank').onclick=()=>{if(!cloudReady||!confirm('Start a blank layout? Export a backup of your current layout first if needed.'))return;snap();data={version:1,features:[]};selected=null;drawing=null;persist();render();};
-el('reset').onclick=()=>{if(!cloudReady)return;if(!confirm('Replace your current layout with the fictional sample? Export a backup first if needed.'))return;snap();data=sample();selected=null;drawing=null;persist();render();};
-el('export').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='plantd-layout.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-el('import').onchange=async e=>{if(!cloudReady){e.target.value='';return;}try{const file=e.target.files[0];if(!file)return;if(file.size>2000000)throw Error('Too large');const d=JSON.parse(await file.text());if(!valid(d))throw Error('Invalid layout');if(confirm('Replace the current layout with the backup?')){snap();data=d;selected=null;drawing=null;persist();render();}}catch{el('save-status').textContent='Could not restore: invalid layout file';}finally{e.target.value='';}};
+el('delete').onclick=()=>{if(!selected||!confirm('Remove this feature? Its plants will stay in their current map positions. You can undo the change.'))return;snap();for(const p of data.plants.filter(p=>p.featureId===selected)){const [x,y]=plantPosition(p);p.x=x;p.y=y;p.featureId=null;}data.features=data.features.filter(f=>f.id!==selected);selected=null;persist();render();};
+el('undo').onclick=()=>{if(!history.length)return;data=history.pop();selected=null;drawing=null;draft=null;nearby=null;mode='view';el('view').setAttribute('aria-pressed','true');el('edit').setAttribute('aria-pressed','false');persist();render();};
+el('blank').onclick=()=>{if(!cloudReady||!confirm('Start a blank garden? This removes all plants and layout features. Export a backup first if needed.'))return;snap();data={version:2,features:[],plants:[]};selected=null;drawing=null;draft=null;nearby=null;persist();render();};
+el('reset').onclick=()=>{if(!cloudReady)return;if(!confirm('Replace your current garden (including plantings) with the fictional sample? Export a backup first if needed.'))return;snap();data=sample();selected=null;drawing=null;draft=null;nearby=null;persist();render();};
+el('export').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='plantd-garden.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+el('import').onchange=async e=>{if(!cloudReady){e.target.value='';return;}try{const file=e.target.files[0];if(!file)return;if(file.size>2000000)throw Error('Too large');const d=JSON.parse(await file.text());if(!valid(d))throw Error('Invalid garden');if(confirm('Replace the current garden (including plants) with the backup?')){snap();data=normalizeGarden(d);selected=null;drawing=null;draft=null;nearby=null;persist();render();}}catch{el('save-status').textContent='Could not restore: invalid garden file';}finally{e.target.value='';}};
+// A small built-in catalogue. Custom entries and previous plantings work without internet APIs.
+const icons={flower:['🌸','Flower'],bulb:['🧅','Onion / bulb'],garlic:['🧄','Garlic'],tomato:['🍅','Tomato'],pepper:['🌶️','Pepper'],leaf:['🥬','Leafy vegetable'],root:['🥕','Root crop'],pea:['🫛','Pea'],bean:['🫘','Bean'],squash:['🎃','Squash / cucumber'],herb:['🌿','Herb'],berry:['🫐','Berry'],fruit:['🍎','Fruit'],tree:['🌳','Tree'],shrub:['🌿','Shrub'],grass:['🌾','Grass'],other:['🌱','Other plant']};
+const catalogue=Object.entries({
+  flower:'Allium flower|Aster|Begonia|Black-eyed Susan|Clematis|Coneflower (Echinacea)|Cosmos|Crocus|Daffodil (Narcissus)|Dahlia|Daylily (Hemerocallis)|Delphinium|Foxglove (Digitalis)|Geranium|Gladiolus|Hellebore|Hibiscus|Hosta|Hydrangea|Iris|Lily (Lilium)|Lily of the valley|Marigold|Morning glory|Pansy|Peony (Paeonia)|Petunia|Phlox|Poppy|Rose (Rosa)|Salvia|Snapdragon|Snowdrop (Galanthus)|Sunflower|Sweet pea|Tulip (Tulipa)|Zinnia',
+  bulb:'Onion (Allium cepa)|Shallot|Leek|Spring onion|Scallion|Chives',
+  garlic:'Garlic (Allium sativum)',
+  tomato:'Tomato (Solanum lycopersicum)|Cherry tomato|Roma tomato',
+  pepper:'Bell pepper|Chili pepper|Jalapeño|Sweet pepper',
+  leaf:'Arugula|Bok choy|Broccoli|Brussels sprouts|Cabbage|Cauliflower|Collard greens|Kale|Lettuce|Romaine|Spinach|Swiss chard',
+  root:'Beet (Beta vulgaris)|Carrot (Daucus carota)|Parsnip|Potato|Radish|Rutabaga|Sweet potato|Turnip',
+  pea:'Garden pea|Snap pea|Snow pea',bean:'Bush bean|Green bean|Pole bean|Runner bean',
+  squash:'Cucumber|Butternut squash|Pumpkin|Summer squash|Zucchini|Acorn squash',
+  herb:'Basil|Cilantro (Coriander)|Dill|Fennel|Lavender|Lemon balm|Mint|Oregano|Parsley|Rosemary|Sage|Thyme',
+  berry:'Blueberry|Blackberry|Gooseberry|Raspberry|Strawberry (Fragaria)',
+  fruit:'Apple|Apricot|Cherry|Fig|Grape|Melon|Peach|Pear|Plum|Watermelon',
+  tree:'Birch|Cedar|Dogwood|Maple|Oak|Pine|Spruce',
+  shrub:'Azalea|Boxwood|Forsythia|Lilac|Rhododendron|Spirea|Viburnum|Weigela',
+  grass:'Fescue|Fountain grass|Ornamental grass|Switchgrass',
+  other:'Asparagus|Celery|Corn|Eggplant|Okra|Rhubarb'
+}).flatMap(([category,names])=>names.split('|').map(full=>({name:full.split(' (')[0],full,category})));
+const colorHex={yellow:'#f4c542',pink:'#e77fa9',white:'#fff',purple:'#9a6bc4',red:'#d95555',orange:'#ee9a43',blue:'#7297dc'};
+for(const [value,[icon,label]] of Object.entries(icons)){const o=document.createElement('option');o.value=value;o.textContent=icon+' '+label;el('plant-category').append(o);}
+function today(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
+function plantPosition(p){const f=data.features.find(f=>f.id===p.featureId);const [x,y]=f?center(f):[0,0];return [x+p.x,y+p.y];}
+function locationName(p){return data.features.find(f=>f.id===p.featureId)?.name||'Free map location';}
+function containsPoint(f,p){
+  if(f.type==='pot')return Math.hypot(p.x-f.x,p.y-f.y)<=f.r;
+  let inside=false;for(let i=0,j=f.points.length-1;i<f.points.length;j=i++){
+    const [a,b]=f.points[i],[c,d]=f.points[j];if((b>p.y)!==(d>p.y)&&p.x<(c-a)*(p.y-b)/(d-b)+a)inside=!inside;
+  }return inside;
+}
+function locationAt(p){
+  const f=[...data.features].reverse().find(f=>['pot','raised','bed'].includes(f.type)&&containsPoint(f,p));
+  const [x,y]=f?center(f):[0,0];return {featureId:f?.id||null,x:Math.round((p.x-x)*100)/100,y:Math.round((p.y-y)*100)/100};
+}
+function scrollPanel(){if(window.innerWidth<=720)el('plant-panel').scrollIntoView({block:'start',behavior:'smooth'});}
+function listPlants(){
+  const filter=el('plant-filter').value,q=el('plant-search').value.trim().toLowerCase();
+  return data.plants.filter(p=>(filter==='all'||(filter==='archived'?!!p.archived:!p.archived))&&
+    (!q||[p.name,p.variety,p.notes,locationName(p)].some(s=>s.toLowerCase().includes(q))));
+}
+function renderMarkers(){
+  clusterMap=new Map();
+  const scale=Math.max(v.w/Math.max(1,map.clientWidth),v.h/Math.max(1,map.clientHeight));
+  const size=Math.max(5,Math.min(75,scale*32)), step=size*1.14;
+  // Group overlapping markers in nearby screen-space buckets; selected records stay individually visible.
+  const bins=new Map(),groups=[];
+  for(const p of listPlants()){
+    const [x,y]=plantPosition(p);
+    if(x<v.x-size||x>v.x+v.w+size||y<v.y-size||y>v.y+v.h+size)continue;
+    const chosen=draft?.id===p.id;
+    let g;const bx=Math.floor(x/step),by=Math.floor(y/step);
+    if(!chosen){for(let dx=-1;dx<=1&&!g;dx++)for(let dy=-1;dy<=1&&!g;dy++){const found=bins.get((bx+dx)+','+(by+dy));if(found&&Math.hypot(found.x-x,found.y-y)<step)g=found;}}
+    if(g){g.items.push(p);}else{g={x,y,items:[p],chosen};groups.push(g);if(!chosen)bins.set(bx+','+by,g);}
+  }
+  groups.sort((a,b)=>Number(a.chosen)-Number(b.chosen));
+  for(const g of groups){
+    const {x,y,items,chosen}=g,p=items[0],key=String(clusterMap.size);clusterMap.set(key,items.map(p=>p.id));
+    const group=svg('g',{transform:'translate('+x+' '+y+') scale('+size/32+')',class:'plant-marker'+(chosen?' chosen':'')+(items.every(p=>p.archived)?' archived':''),'data-marker':key,'pointer-events':mode==='view'?'auto':'none'});
+    svg('circle',{r:15,class:'marker-bg'},group);
+    if(items.length>1){
+      svg('circle',{r:12,fill:'#dbead7'},group);svg('text',{'text-anchor':'middle',y:4,'font-size':12,'font-weight':700,fill:'#315e46'},group).textContent=items.length;
+    }else{
+      if(p.category==='flower'&&p.color){for(let i=0;i<5;i++){let t=i*2*Math.PI/5;svg('circle',{cx:Math.cos(t)*6,cy:Math.sin(t)*6,r:5.5,fill:colorHex[p.color],stroke:'#987b52','stroke-width':.35},group);}svg('circle',{r:3.5,fill:'#e6b83e'},group);}
+      else svg('text',{'text-anchor':'middle',y:7,'font-size':21},group).textContent=icons[p.category][0];
+      if(p.quantity>1){const badge=p.quantity>99?'99+':String(p.quantity);svg('rect',{x:5,y:5,width:badge.length>2?25:19,height:16,rx:7,fill:'#315e46',stroke:'white','stroke-width':1},group);svg('text',{x:badge.length>2?17.5:14.5,y:16,'font-size':10,'text-anchor':'middle',fill:'white'},group).textContent=badge;}
+    }
+    svg('title',{},group).textContent=items.length>1?items.length+' planting records — tap to see list':p.name+(p.quantity>1?' × '+p.quantity:'');
+  }
+  if(draft&&!data.plants.some(p=>p.id===draft.id)&&mode==='view'){
+    const [x,y]=plantPosition(draft);svg('circle',{cx:x,cy:y,r:size*.45,fill:'#fff8',stroke:'#315e46','stroke-width':size*.07,'stroke-dasharray':'5 3','pointer-events':'none'});
+  }
+}
+function updatePlantPanel(){
+  const formVisible=!!draft&&mode==='view';
+  el('plant-form-wrap').hidden=!formVisible;
+  el('plant-panel').hidden=mode==='edit';
+  el('selection').hidden=mode==='view'||mode==='place'||mode==='move';
+  el('add-plant').textContent=mode==='place'||mode==='move'?'Cancel placement':'+ Plant';
+  const list=el('plant-list'),all=listPlants(),plants=nearby?all.filter(p=>nearby.includes(p.id)):all;
+  el('clear-nearby').hidden=!nearby;el('plant-count').textContent=plants.length+' record'+(plants.length===1?'':'s');
+  list.replaceChildren();
+  if(!plants.length){const p=document.createElement('p');p.textContent=data.plants.length?'No matching plantings.':'Tap + Plant, then a spot on the map.';list.append(p);}
+  for(const p of plants){
+    const button=document.createElement('button');button.type='button';if(draft?.id===p.id)button.setAttribute('aria-pressed','true');
+    const icon=document.createElement('span');icon.className='list-icon';icon.textContent=icons[p.category][0];
+    const body=document.createElement('span');body.textContent=p.name+(p.variety?' · '+p.variety:'')+(p.quantity>1?' × '+p.quantity:'');
+    const small=document.createElement('small');small.textContent=locationName(p)+(p.archived?' · Archived '+p.archived:p.planted?' · '+p.planted:'');body.append(small);
+    button.append(icon,body);button.onclick=()=>openPlant(p.id,true);list.append(button);
+  }
+}
+el('plant-search').oninput=()=>{nearby=null;render();};
+el('plant-filter').onchange=()=>{nearby=null;render();};
+el('clear-nearby').onclick=()=>{nearby=null;render();};
+function fillForm(){
+  const existing=data.plants.some(p=>p.id===draft.id);
+  el('plant-form-title').textContent=existing?'Edit planting':'New planting';
+  for(const [id,key] of [['name','name'],['category','category'],['qty','quantity'],['date','planted'],['variety','variety'],['color','color'],['notes','notes']])el('plant-'+id).value=draft[key];
+  el('plant-location').textContent='Location: '+locationName(draft);
+  el('plant-more').open=!!(draft.variety||draft.color||draft.notes);
+  el('plant-edit-actions').hidden=!existing;
+  el('archive-plant').textContent=draft.archived?'Restore to growing':'Archive';
+  el('suggestions').replaceChildren();
+}
+function openPlant(id,focusMap=false){
+  if(!cloudReady)return;
+  const p=data.plants.find(p=>p.id===id);if(!p)return;
+  draft=clone(p);mode='view';selected=null;nearby=null;
+  if(focusMap){const [x,y]=plantPosition(p);if(x<v.x||x>v.x+v.w||y<v.y||y>v.y+v.h){v.x=x-v.w/2;v.y=y-v.h/2;}}
+  fillForm();render();scrollPanel();
+}
+function placePlant(p){
+  if(!cloudReady)return;
+  // Limit new placements to the editable garden canvas, not the map's padding.
+  if(p.x<0||p.y<0||p.x>900||p.y>660){el('hint').textContent='Choose a spot inside the garden map.';return;}
+  const loc=locationAt(p),moving=mode==='move';
+  if(!draft)draft={id:uid(),name:'',category:'other',quantity:1,planted:today(),archived:'',variety:'',color:'',notes:'',...loc};
+  else Object.assign(draft,loc);
+  mode='view';el('view').setAttribute('aria-pressed','true');el('edit').setAttribute('aria-pressed','false');
+  if(moving){commitPlant(draft);return;}
+  fillForm();render();scrollPanel();el('plant-name').focus({preventScroll:true});
+}
+function currentPlant(){
+  return {...draft,name:el('plant-name').value.trim(),category:el('plant-category').value,quantity:Number(el('plant-qty').value),planted:el('plant-date').value,
+    variety:el('plant-variety').value.trim(),color:el('plant-color').value,notes:el('plant-notes').value.trim()};
+}
+function chooseSuggestions(){
+  const query=el('plant-name').value.trim().toLowerCase(),out=el('suggestions');out.replaceChildren();if(!query)return;
+  const recent=data.plants.map(p=>({name:p.name,full:p.name,category:p.category}));
+  const names=new Set(),matches=[...recent,...catalogue].filter(c=>c.full.toLowerCase().includes(query)).filter(c=>{const k=c.name.toLowerCase();if(names.has(k))return false;names.add(k);return true;});
+  matches.sort((a,b)=>Number(b.name.toLowerCase().startsWith(query))-Number(a.name.toLowerCase().startsWith(query)));
+  const exact=matches.find(c=>c.name.toLowerCase()===query);if(exact)el('plant-category').value=exact.category;
+  for(const c of matches.slice(0,5)){const b=document.createElement('button');b.type='button';b.textContent=icons[c.category][0]+' '+c.full;b.onclick=()=>{el('plant-name').value=c.name;el('plant-category').value=c.category;out.replaceChildren();};out.append(b);}
+}
+el('plant-name').oninput=chooseSuggestions;
+function commitPlant(p){
+  if(!cloudReady)return;
+  const next=clone(data),index=next.plants.findIndex(q=>q.id===p.id);if(index>=0)next.plants[index]=p;else next.plants.push(p);
+  if(!valid(next)){status('Could not save planting — check name, quantity or garden size.');return;}
+  snap();data=normalizeGarden(next);draft=null;nearby=null;mode='view';
+  el('plant-search').value='';el('plant-filter').value=p.archived?'archived':'active';
+  persist();render();
+}
+el('plant-form').onsubmit=e=>{e.preventDefault();if(draft&&el('plant-form').reportValidity())commitPlant(currentPlant());};
+el('cancel-plant').onclick=()=>{draft=null;mode='view';render();};
+el('move-plant').onclick=()=>{if(!draft||!el('plant-form').reportValidity())return;draft=currentPlant();mode='move';render();map.scrollIntoView({block:'center',behavior:'smooth'});};
+el('duplicate-plant').onclick=()=>{if(!draft||!el('plant-form').reportValidity())return;draft={...currentPlant(),id:uid(),archived:'',planted:today()};mode='place';render();map.scrollIntoView({block:'center',behavior:'smooth'});};
+el('archive-plant').onclick=()=>{if(!draft||!el('plant-form').reportValidity())return;commitPlant({...currentPlant(),archived:draft.archived?'':today()});};
+// Quote every field and prevent spreadsheet formula interpretation in exports.
+function csvCell(v){let s=String(v??'');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+el('export-csv').onclick=()=>{
+  const rows=[['Plant','Variety','Quantity','Icon category','Flower color','Planted','Archived','Location','Notes','Map X','Map Y'],...data.plants.map(p=>[p.name,p.variety,p.quantity,p.category,p.color,p.planted,p.archived,locationName(p),p.notes,...plantPosition(p)])];
+  const url=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download='plantd-plantings.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+
+window.addEventListener('resize',()=>render());
 render();
 setCloudControls();
 if(cloud)loadCloud();else status('Sample garden · Local only');
