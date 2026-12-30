@@ -2,6 +2,22 @@
 const MAX_FEATURES=2000, MAX_PLANTS=5000;
 const FEATURE_TYPES=['bed','raised','pot','deck','house','path','boundary'];
 const PLANT_CATEGORIES=['flower','bulb','garlic','tomato','pepper','leaf','root','pea','bean','squash','herb','berry','fruit','tree','shrub','grass','other'];
+// Translate only recognized northern-hemisphere season descriptions into approximate months.
+function floweringMonths(period){
+  if(typeof period!=='string'||!period.trim())return [];
+  const seasons={spring:[3,4,5],summer:[6,7,8],fall:[9,10,11],autumn:[9,10,11],winter:[12,1,2]};
+  const months=new Set();
+  for(let token of period.toLowerCase().split(';')){
+    token=token.trim();
+    if(token==='summer (peak july to early august in minnesota)')token='summer';
+    if(/^(year[ -]round|all year)$/.test(token)){for(let m=1;m<=12;m++)months.add(m);continue;}
+    const match=token.match(/^(?:(early|mid|late)[ -])?(spring|summer|fall|autumn|winter)$/);
+    if(!match)return []; // Do not silently discard unrecognized timing.
+    const values=seasons[match[2]];
+    if(match[1])months.add(values[['early','mid','late'].indexOf(match[1])]);else values.forEach(m=>months.add(m));
+  }
+  return [...months].sort((a,b)=>a-b);
+}
 const FLOWER_COLORS=['','yellow','pink','white','purple','red','orange','blue'];
 function normalizeGarden(data){
   if(!data||![1,2].includes(data.version)||!Array.isArray(data.features)||data.features.length>MAX_FEATURES||
@@ -38,9 +54,17 @@ function normalizeGarden(data){
       if(!str(p.catalogueId,100,true)||!/^(usda|garden):[A-Za-z0-9_-]+$/.test(p.catalogueId)||!str(p.scientificName,220))throw Error('Invalid plant catalogue reference.');
       out.catalogueId=p.catalogueId;out.scientificName=p.scientificName;
     }
+    if(p.bloomMonths!==undefined){
+      if(!Array.isArray(p.bloomMonths)||p.bloomMonths.length>12||!p.bloomMonths.every(m=>Number.isInteger(m)&&m>=1&&m<=12))throw Error('Invalid flowering months.');
+      if(p.bloomMonths.length)out.bloomMonths=[...new Set(p.bloomMonths)].sort((a,b)=>a-b);
+    }
     return out;
   });
   const out={version:2,features,plants};
+  if(data.scaleFtPerUnit!==undefined){
+    if(!Number.isFinite(data.scaleFtPerUnit)||data.scaleFtPerUnit<.0001||data.scaleFtPerUnit>1000)throw Error('Invalid garden scale.');
+    out.scaleFtPerUnit=data.scaleFtPerUnit;
+  }
   if(JSON.stringify(out).length>1500000)throw Error('Garden exceeds size limit.');
   return out;
 }
