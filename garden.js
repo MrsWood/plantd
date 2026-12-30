@@ -1,6 +1,6 @@
 'use strict';
 // The demo is fictional. Never add an actual private property or garden record here.
-const NS='http://www.w3.org/2000/svg', KEY='plantd.layout.demo.v1';
+const NS='http://www.w3.org/2000/svg', KEY='plantd.layout.demo.v1', LABEL_KEY='plantd.preferences.labels.v1', DEFAULT_POT_RADIUS=3;
 const sample=()=>({version:2,plants:[],features:[
   {id:'home',type:'house',name:'Garden house',points:[[345,425],[665,425],[665,620],[345,620]]},
   {id:'path',type:'path',name:'Path',points:[[255,405],[345,405],[345,435],[255,435],[255,620],[225,620],[225,405]]},
@@ -10,8 +10,8 @@ const sample=()=>({version:2,plants:[],features:[
   {id:'island',type:'bed',name:'Perennial island',points:[[137,180],[229,144],[304,181],[325,239],[276,274],[185,253]]},
   {id:'raised1',type:'raised',name:'Raised bed 1',points:[[665,160],[820,160],[820,222],[665,222]]},
   {id:'raised2',type:'raised',name:'Raised bed 2',points:[[665,245],[820,245],[820,307],[665,307]]},
-  {id:'pot1',type:'pot',name:'Pot 1',x:380,y:375,r:18},
-  {id:'pot2',type:'pot',name:'Pot 2',x:625,y:375,r:18}
+  {id:'pot1',type:'pot',name:'Pot 1',x:380,y:375,r:DEFAULT_POT_RADIUS},
+  {id:'pot2',type:'pot',name:'Pot 2',x:625,y:375,r:DEFAULT_POT_RADIUS}
 ]});
 const types={bed:['Planting bed','#a5bd91','#79996c'],raised:['Raised bed','#c9ab80','#987c54'],pot:['Pot','#b98363','#946248'],deck:['Deck / patio','#d5c4a9','#b69f80'],house:['Building','#bfc9c7','#899c99'],path:['Path','#d6d3ce','#b4b1aa'],boundary:['Property outline','#dce8d3','#718668']};
 const el=id=>document.getElementById(id), map=el('map'), clone=x=>JSON.parse(JSON.stringify(x));
@@ -19,6 +19,7 @@ function valid(d){try{normalizeGarden(d);return true;}catch{return false;}}
 const cloud = typeof google !== 'undefined' && !!google.script?.run;
 let data=sample(), cloudReady=!cloud, revision=0, pending=null, saving=false, blocked=false, conflict=false;
 if(!cloud){try{const saved=JSON.parse(localStorage.getItem(KEY));if(valid(saved))data=normalizeGarden(saved);}catch{}}
+let showLabels=false;try{showLabels=localStorage.getItem(LABEL_KEY)==='true';}catch{}
 let mode='view',selected=null,drawing=null,drag=null,history=[],draft=null,nearby=null,clusterMap=new Map(),v={x:0,y:0,w:900,h:660};
 function snap(){history.push(clone(data));if(history.length>40)history.shift();el('undo').disabled=false;}
 function status(message){el('save-status').textContent=message;}
@@ -68,16 +69,33 @@ function svg(tag,attrs={},parent=map){const n=document.createElementNS(NS,tag);f
 function setView(){map.setAttribute('viewBox',[v.x,v.y,v.w,v.h].join(' '));}
 function coord(e){const p=map.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(map.getScreenCTM().inverse());}
 function center(f){return f.type==='pot'?[f.x,f.y]:[0,1].map(i=>f.points.reduce((s,p)=>s+p[i],0)/f.points.length);}
+function mapScale(){return Math.max(v.w/Math.max(1,map.clientWidth),v.h/Math.max(1,map.clientHeight));}
+// Select a tiny container without inflating its physical footprint.
+function nearPot(p,pixels=8){
+  let closest=null,best=Infinity;
+  for(const f of data.features){
+    if(f.type!=='pot')continue;
+    const d=Math.hypot(p.x-f.x,p.y-f.y);
+    if(d<=Math.max(f.r,pixels*mapScale())&&d<best){closest=f;best=d;}
+  }
+  return closest;
+}
 function render(){
   map.replaceChildren();setView();
+  el('map-label-toggle').setAttribute('aria-pressed',showLabels);
+  el('map-label-toggle').textContent=showLabels?'Hide names':'Show names';
   svg('rect',{x:0,y:0,width:900,height:660,rx:8,fill:'#e7eddf',stroke:'#aebda4','stroke-width':2});
-  for(const f of [...data.features].sort((a,b)=>Number(b.type==='boundary')-Number(a.type==='boundary'))){
-    const [label,fill,stroke]=types[f.type], attrs={fill,stroke,'stroke-width':2,'data-id':f.id,class:'feature'+(f.id===selected?' selected':'')};
+  const layer=f=>f.type==='boundary'?0:f.type==='pot'?2:1;
+  for(const f of [...data.features].sort((a,b)=>layer(a)-layer(b))){
+    const [label,fill,stroke]=types[f.type], attrs={fill,stroke,'stroke-width':f.type==='pot'?Math.min(1.3,f.r*.28):2,'data-id':f.id,class:'feature'+(f.type==='pot'?' pot-feature':'')+(f.id===selected?' selected':'')};
     const n=f.type==='pot'?svg('circle',{...attrs,cx:f.x,cy:f.y,r:f.r}):svg('polygon',{...attrs,points:f.points.map(p=>p.join(',')).join(' ')});
     svg('title',{},n).textContent=f.name;
-    if(f.type==='pot')svg('circle',{cx:f.x,cy:f.y,r:f.r*.63,fill:'#79996c','pointer-events':'none'});
+    if(f.type==='pot'){
+      svg('circle',{cx:f.x,cy:f.y,r:f.r*.63,fill:'#79996c','pointer-events':'none'});
+      if(f.id===selected)svg('circle',{cx:f.x,cy:f.y,r:Math.max(f.r+2,8*mapScale()),fill:'none',stroke:'#2f7b62','stroke-width':1.5,'stroke-dasharray':'3 2','vector-effect':'non-scaling-stroke','pointer-events':'none'});
+    }
     const [x,y]=center(f);
-    if((f.type!=='boundary'||selected===f.id)&&(f.type!=='pot'||v.w<780)){svg('text',{x,y:f.type==='pot'?y+f.r+15:y+5,class:'map-label','font-size':f.type==='pot'?12:16}).textContent=f.name;}
+    if(selected===f.id||(showLabels&&f.type!=='boundary'&&(f.type!=='pot'||v.w<780))){svg('text',{x,y:f.type==='pot'?y+f.r+15:y+5,class:'map-label','font-size':f.type==='pot'?12:16}).textContent=f.name;}
     if(mode==='edit'&&selected===f.id&&f.type!=='pot')f.points.forEach((p,i)=>svg('circle',{cx:p[0],cy:p[1],r:Math.max(4,v.w/100),class:'handle','data-id':f.id,'data-vertex':i}));
   }
   renderMarkers();
@@ -86,8 +104,13 @@ function render(){
   const h=document.createElement('h2');h.textContent=f?types[f.type][0]:'Garden features';el('selection').append(h);
   const p=document.createElement('p');p.textContent=f?f.name:'Select a bed, pot or building on the map.';el('selection').append(p);
   el('selected-tools').hidden=!(mode==='edit'&&f&&!drawing);if(f&&document.activeElement!==el('feature-name'))el('feature-name').value=f.name;
+  el('pot-size-tools').hidden=!(mode==='edit'&&f?.type==='pot'&&!drawing);
+  if(f?.type==='pot'){
+    el('pot-size').max=String(Math.max(24,Math.ceil(f.r)));
+    el('pot-size').value=String(f.r);
+  }
   document.querySelector('.edit-only').hidden=mode!=='edit';el('draw-actions').hidden=!drawing;
-  el('hint').textContent=mode==='place'||mode==='move'?'Tap the desired planting location. Drag to pan.':drawing?'Tap the outline points, then Finish outline.':mode==='edit'?'Select a feature; drag it or its white boundary handles.':'Drag the map to pan. Select a feature to view it.';
+  el('hint').textContent=mode==='place'||mode==='move'?'Tap the desired planting location. Drag to pan.':drawing?'Tap the outline points, then Finish outline.':mode==='edit'?'Select and drag a feature; adjust pot size or bed handles.':'Drag the map to pan. Select a feature to view it.';
   map.classList.toggle('editing',mode==='edit');map.classList.toggle('drawing',!!drawing);map.classList.toggle('placing',mode==='place'||mode==='move');
   updatePlantPanel();
   el('undo').disabled=!history.length;
@@ -98,6 +121,7 @@ function setMode(m){
   el('view').setAttribute('aria-pressed',m==='view');el('edit').setAttribute('aria-pressed',m==='edit');render();
 }
 el('view').onclick=()=>setMode('view');el('edit').onclick=()=>setMode('edit');
+el('map-label-toggle').onclick=()=>{showLabels=!showLabels;try{localStorage.setItem(LABEL_KEY,String(showLabels));}catch{}render();};
 el('add-plant').onclick=()=>{if(!cloudReady)return;if(mode==='place'||mode==='move'){setMode('view');return;}setMode('place');map.scrollIntoView({block:'nearest'});};
 map.addEventListener('pointerdown',e=>{
   if(e.button!==0||drag)return;
@@ -106,9 +130,10 @@ map.addEventListener('pointerdown',e=>{
   if(mode==='view'&&marker){const ids=clusterMap.get(marker.dataset.marker)||[];if(ids.length===1)openPlant(ids[0]);else{nearby=ids;draft=null;selected=null;render();scrollPanel();}return;}
   if(mode==='place'||mode==='move'){drag={pointer:e.pointerId,pan:true,place:true,start:[p.x,p.y],client:[e.clientX,e.clientY],view:{...v}};map.setPointerCapture(e.pointerId);return;}
   if(drawing){if(drawing.points.length>=500){el('hint').textContent='Maximum outline points reached. Finish or cancel.';return;}drawing.points.push([p.x,p.y]);render();return;}
-  const f=data.features.find(x=>x.id===id);
-  if(f){selected=id;draft=null;nearby=null;
-    if(mode==='edit'){drag={pointer:e.pointerId,id,vertex:e.target.dataset.vertex,start:[p.x,p.y],original:clone(f),plantOriginals:data.plants.filter(q=>q.featureId===id).map(clone),changed:false};map.setPointerCapture(e.pointerId);}
+  let f=data.features.find(x=>x.id===id);
+  if(e.target.dataset.vertex===undefined&&f?.type!=='pot')f=nearPot(p)||f;
+  if(f){selected=f.id;draft=null;nearby=null;
+    if(mode==='edit'){drag={pointer:e.pointerId,id:f.id,vertex:e.target.dataset.vertex,start:[p.x,p.y],original:clone(f),plantOriginals:data.plants.filter(q=>q.featureId===f.id).map(clone),changed:false};map.setPointerCapture(e.pointerId);}
     render();return;
   }
   selected=null;drag={pointer:e.pointerId,pan:true,start:[p.x,p.y],client:[e.clientX,e.clientY],view:{...v}};map.setPointerCapture(e.pointerId);render();
@@ -133,12 +158,25 @@ map.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY<0?.9:1.1,coord
 function uid(){return globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);}
 document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{
   if(data.features.length>=2000){status('Maximum feature count reached.');return;}const type=b.dataset.add;selected=null;
-  if(type==='pot'){snap();const f={id:uid(),type,name:'New pot',x:v.x+v.w/2,y:v.y+v.h/2,r:20};data.features.push(f);selected=f.id;persist();render();return;}
+  if(type==='pot'){snap();const f={id:uid(),type,name:'New pot',x:v.x+v.w/2,y:v.y+v.h/2,r:DEFAULT_POT_RADIUS};data.features.push(f);selected=f.id;persist();render();return;}
   drawing={type,points:[]};render();
 });
 el('finish').onclick=()=>{if(!drawing||drawing.points.length<3){el('hint').textContent='Choose at least three outline points.';return;}snap();const f={id:uid(),type:drawing.type,name:'New '+types[drawing.type][0].toLowerCase(),points:drawing.points};data.features.push(f);selected=f.id;drawing=null;persist();render();};
 el('cancel').onclick=()=>{drawing=null;render();};
 el('feature-name').onchange=e=>{const f=data.features.find(x=>x.id===selected);if(f&&e.target.value.trim()){snap();f.name=e.target.value.trim();persist();render();}else render();};
+function resizePot(radius){
+  const f=data.features.find(x=>x.id===selected);
+  if(!cloudReady||mode!=='edit'||f?.type!=='pot'||!Number.isFinite(radius)||radius<1||radius>20000||radius===f.r)return;
+  const next=clone(data),pot=next.features.find(x=>x.id===f.id),factor=radius/pot.r;
+  pot.r=radius;
+  for(const plant of next.plants.filter(p=>p.featureId===pot.id)){plant.x*=factor;plant.y*=factor;}
+  if(!valid(next)){status('Pot size exceeds garden limits.');render();return;}
+  snap();data=normalizeGarden(next);persist();render();
+}
+el('pot-size').onchange=e=>resizePot(Number(e.target.value));
+el('pot-small').onclick=()=>resizePot(2);
+el('pot-medium').onclick=()=>resizePot(3);
+el('pot-large').onclick=()=>resizePot(6);
 el('delete').onclick=()=>{if(!selected||!confirm('Remove this feature? Its plants will stay in their current map positions. You can undo the change.'))return;snap();for(const p of data.plants.filter(p=>p.featureId===selected)){const [x,y]=plantPosition(p);p.x=x;p.y=y;p.featureId=null;}data.features=data.features.filter(f=>f.id!==selected);selected=null;persist();render();};
 el('undo').onclick=()=>{if(!history.length)return;data=history.pop();selected=null;drawing=null;draft=null;nearby=null;mode='view';el('view').setAttribute('aria-pressed','true');el('edit').setAttribute('aria-pressed','false');persist();render();};
 el('blank').onclick=()=>{if(!cloudReady||!confirm('Start a blank garden? This removes all plants and layout features. Export a backup first if needed.'))return;snap();data={version:2,features:[],plants:[]};selected=null;drawing=null;draft=null;nearby=null;persist();render();};
@@ -160,8 +198,8 @@ const catalogue=Object.entries({
   herb:'Basil|Cilantro (Coriander)|Dill|Fennel|Lavender|Lemon balm|Mint|Oregano|Parsley|Rosemary|Sage|Thyme',
   berry:'Blueberry|Blackberry|Gooseberry|Raspberry|Strawberry (Fragaria)',
   fruit:'Apple|Apricot|Cherry|Fig|Grape|Melon|Peach|Pear|Plum|Watermelon',
-  tree:'Birch|Cedar|Dogwood|Maple|Oak|Pine|Spruce',
-  shrub:'Azalea|Boxwood|Forsythia|Lilac|Rhododendron|Spirea|Viburnum|Weigela',
+  tree:'Alder|American beech|American elm|American linden|Arborvitae|Ash|Aspen|Bald cypress|Birch|Black walnut|Blue spruce|Buckeye|Catalpa|Cedar|Cedar of Lebanon|Coast redwood (Sequoia sempervirens)|Cottonwood|Crabapple|Dawn redwood (Metasequoia glyptostroboides)|Dogwood|Douglas fir|Eastern hemlock|Eastern red cedar|Elm|European beech|Fir|Giant sequoia (Sequoiadendron giganteum)|Ginkgo|Golden chain tree|Hackberry|Hawthorn|Hazel|Hemlock|Hickory|Honey locust|Horse chestnut|Japanese maple|Japanese snowbell|Katsura|Larch|Linden|Magnolia (Magnolia)|Maple|Mountain ash|Norway maple|Norway spruce|Oak|Paper birch|Pine|Poplar|Red maple|Redbud|Redwood|River birch|Saucer magnolia|Serviceberry|Silver maple|Southern magnolia|Spruce|Star magnolia|Sugar maple|Sweetbay magnolia|Sweetgum|Sycamore|Tulip tree|Weeping willow|White oak|White pine|Willow|Yew',
+  shrub:'Azalea|Barberry|Beautyberry|Boxwood|Burning bush|Butterfly bush|Buttonbush|Chokeberry|Cotoneaster|Deutzia|Elderberry|Euonymus|Forsythia|Fothergilla|Holly|Juniper|Lilac|Mock orange|Ninebark|Potentilla|Privet|Rhododendron|Rose of Sharon|Smokebush|Spirea|Summersweet|Viburnum|Weigela|Winterberry|Witch hazel',
   grass:'Fescue|Fountain grass|Ornamental grass|Switchgrass',
   other:'Asparagus|Celery|Corn|Eggplant|Okra|Rhubarb'
 }).flatMap(([category,names])=>names.split('|').map(full=>({name:full.split(' (')[0],full,category})));
@@ -177,7 +215,10 @@ function containsPoint(f,p){
   }return inside;
 }
 function locationAt(p){
-  const f=[...data.features].reverse().find(f=>['pot','raised','bed'].includes(f.type)&&containsPoint(f,p));
+  const pot=nearPot(p,6);
+  // On a small screen, a near tap snaps to a pot's center rather than missing it.
+  if(pot&&!containsPoint(pot,p))return {featureId:pot.id,x:0,y:0};
+  const f=pot||[...data.features].reverse().find(f=>['raised','bed'].includes(f.type)&&containsPoint(f,p));
   const [x,y]=f?center(f):[0,0];return {featureId:f?.id||null,x:Math.round((p.x-x)*100)/100,y:Math.round((p.y-y)*100)/100};
 }
 function scrollPanel(){if(window.innerWidth<=720)el('plant-panel').scrollIntoView({block:'start',behavior:'smooth'});}
@@ -188,7 +229,7 @@ function listPlants(){
 }
 function renderMarkers(){
   clusterMap=new Map();
-  const scale=Math.max(v.w/Math.max(1,map.clientWidth),v.h/Math.max(1,map.clientHeight));
+  const scale=mapScale();
   const size=Math.max(5,Math.min(75,scale*32)), step=size*1.14;
   // Group overlapping markers in nearby screen-space buckets; selected records stay individually visible.
   const bins=new Map(),groups=[];
@@ -222,7 +263,7 @@ function updatePlantPanel(){
   const formVisible=!!draft&&mode==='view';
   el('plant-form-wrap').hidden=!formVisible;
   el('plant-panel').hidden=mode==='edit';
-  el('selection').hidden=mode==='view'||mode==='place'||mode==='move';
+  el('selection').hidden=(mode==='view'&&!selected)||mode==='place'||mode==='move';
   el('add-plant').textContent=mode==='place'||mode==='move'?'Cancel placement':'+ Plant';
   const list=el('plant-list'),all=listPlants(),plants=nearby?all.filter(p=>nearby.includes(p.id)):all;
   el('clear-nearby').hidden=!nearby;el('plant-count').textContent=plants.length+' record'+(plants.length===1?'':'s');
@@ -274,7 +315,10 @@ function currentPlant(){
 function chooseSuggestions(){
   const query=el('plant-name').value.trim().toLowerCase(),out=el('suggestions');out.replaceChildren();if(!query)return;
   const recent=data.plants.map(p=>({name:p.name,full:p.name,category:p.category}));
-  const names=new Set(),matches=[...recent,...catalogue].filter(c=>c.full.toLowerCase().includes(query)).filter(c=>{const k=c.name.toLowerCase();if(names.has(k))return false;names.add(k);return true;});
+  const candidates=[...recent,...catalogue];
+  const shortened=query.replace(/\s+(trees?|plants?)$/,'').trim();
+  const matchesFound=candidates.filter(c=>c.full.toLowerCase().includes(query));
+  const names=new Set(),matches=(matchesFound.length?matchesFound:candidates.filter(c=>shortened&&shortened!==query&&c.full.toLowerCase().includes(shortened))).filter(c=>{const k=c.name.toLowerCase();if(names.has(k))return false;names.add(k);return true;});
   matches.sort((a,b)=>Number(b.name.toLowerCase().startsWith(query))-Number(a.name.toLowerCase().startsWith(query)));
   const exact=matches.find(c=>c.name.toLowerCase()===query);if(exact)el('plant-category').value=exact.category;
   for(const c of matches.slice(0,5)){const b=document.createElement('button');b.type='button';b.textContent=icons[c.category][0]+' '+c.full;b.onclick=()=>{el('plant-name').value=c.name;el('plant-category').value=c.category;out.replaceChildren();};out.append(b);}
