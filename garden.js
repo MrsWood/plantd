@@ -308,6 +308,12 @@ function updatePlantPanel(){
 el('plant-search').oninput=()=>{nearby=null;render();};
 el('plant-filter').onchange=()=>{nearby=null;render();};
 el('clear-nearby').onclick=()=>{nearby=null;render();};
+let catalogueRequest=0;
+function resetCatalogueUI(){
+  ++catalogueRequest;el('catalogue-results').replaceChildren();el('catalogue-status').textContent='';
+  el('catalogue-search').hidden=!cloud;el('catalogue-search').disabled=!cloudReady||el('plant-name').value.trim().length<2;
+  el('catalogue-season').hidden=!draft?.catalogueId;el('catalogue-season').textContent=draft?.catalogueId?(draft.scientificName||'Catalogue plant')+' · Linked catalogue record':'';
+}
 function fillForm(){
   const existing=data.plants.some(p=>p.id===draft.id);
   el('plant-form-title').textContent=existing?'Edit planting':'New planting';
@@ -316,7 +322,7 @@ function fillForm(){
   el('plant-more').open=!!(draft.variety||draft.color||draft.notes);
   el('plant-edit-actions').hidden=!existing;
   el('archive-plant').textContent=draft.archived?'Restore to growing':'Archive';
-  el('suggestions').replaceChildren();
+  el('suggestions').replaceChildren();resetCatalogueUI();
 }
 function openPlant(id,focusMap=false){
   if(!cloudReady)return;
@@ -342,16 +348,62 @@ function currentPlant(){
 }
 function chooseSuggestions(){
   const query=el('plant-name').value.trim().toLowerCase(),out=el('suggestions');out.replaceChildren();if(!query)return;
-  const recent=data.plants.map(p=>({name:p.name,full:p.name,category:p.category}));
+  const recent=data.plants.map(p=>({name:p.name,full:p.name,category:p.category,catalogueId:p.catalogueId,scientificName:p.scientificName}));
   const candidates=[...recent,...catalogue];
   const shortened=query.replace(/\s+(trees?|plants?)$/,'').trim();
   const matchesFound=candidates.filter(c=>c.full.toLowerCase().includes(query));
   const names=new Set(),matches=(matchesFound.length?matchesFound:candidates.filter(c=>shortened&&shortened!==query&&c.full.toLowerCase().includes(shortened))).filter(c=>{const k=c.name.toLowerCase();if(names.has(k))return false;names.add(k);return true;});
   matches.sort((a,b)=>Number(b.name.toLowerCase().startsWith(query))-Number(a.name.toLowerCase().startsWith(query)));
   const exact=matches.find(c=>c.name.toLowerCase()===query);if(exact)el('plant-category').value=exact.category;
-  for(const c of matches.slice(0,5)){const b=document.createElement('button');b.type='button';b.textContent=icons[c.category][0]+' '+c.full;b.onclick=()=>{el('plant-name').value=c.name;el('plant-category').value=c.category;out.replaceChildren();};out.append(b);}
+  for(const c of matches.slice(0,5)){const b=document.createElement('button');b.type='button';b.textContent=icons[c.category][0]+' '+c.full;b.onclick=()=>selectCataloguePlant(c);out.append(b);}
 }
-el('plant-name').oninput=chooseSuggestions;
+function selectCataloguePlant(c){
+  if(!draft)return;
+  el('plant-name').value=c.name.trim().slice(0,80);el('plant-category').value=PLANT_CATEGORIES.includes(c.category)?c.category:'other';
+  delete draft.catalogueId;delete draft.scientificName;
+  if(c.catalogueId){draft.catalogueId=c.catalogueId;draft.scientificName=c.scientificName||'';}
+  el('suggestions').replaceChildren();resetCatalogueUI();
+  if(c.catalogueId){
+    const lines=[c.scientificName||'Linked catalogue record'];
+    if(c.bloom)lines.push('Flowering / reproductive period: '+c.bloom);
+    if(c.height)lines.push('Mature height: '+c.height+' ft (source range)');
+    if(Array.isArray(c.plantingWindows)&&c.plantingWindows.length){
+      if(c.region)lines.push('Planting guidance: '+c.region);
+      for(const w of c.plantingWindows)if(w&&w.action&&w.timing)lines.push(w.action+': '+w.timing);
+    }
+    if(!c.bloom&&!c.height&&!c.plantingWindows?.length)lines.push('No seasonal or height data available for this record.');
+    el('catalogue-season').textContent=lines.join('\n');el('catalogue-season').hidden=false;
+  }
+}
+el('plant-name').oninput=()=>{
+  if(draft){delete draft.catalogueId;delete draft.scientificName;}
+  resetCatalogueUI();chooseSuggestions();
+};
+el('catalogue-search').onclick=()=>{
+  const query=el('plant-name').value.trim();
+  if(!cloud||!cloudReady||!draft||query.length<2)return;
+  const token=++catalogueRequest,activeDraft=draft;
+  const out=el('catalogue-results'),message=el('catalogue-status'),button=el('catalogue-search');
+  out.replaceChildren();message.textContent='Searching catalogue…';button.disabled=true;
+  const active=()=>draft===activeDraft&&token===catalogueRequest&&query===el('plant-name').value.trim();
+  google.script.run.withSuccessHandler(raw=>{
+    if(!active())return;button.disabled=false;
+    let result;try{result=JSON.parse(raw);}catch{message.textContent='Catalogue response unreadable. Try again or enter a custom name.';return;}
+    if(!result?.ok||!Array.isArray(result.results)){
+      message.textContent=result?.code==='not_installed'?'Import the catalogue CSV into a sheet named Plant Catalogue.':'Catalogue unavailable. You can still save any custom name.';return;
+    }
+    message.textContent=result.count?'Showing '+result.results.length+' of '+result.count+' matches.':'No matches. Try a shorter name or enter a custom plant.';
+    el('suggestions').replaceChildren();
+    for(const c of result.results){
+      if(!c.name||!c.catalogueId)continue;
+      const b=document.createElement('button');b.type='button';b.textContent=(icons[c.category]||icons.other)[0]+' '+c.name;
+      if(c.scientificName){const detail=document.createElement('small');detail.textContent=c.scientificName;b.append(detail);}
+      b.onclick=()=>selectCataloguePlant(c);out.append(b);
+    }
+  }).withFailureHandler(()=>{
+    if(!active())return;button.disabled=false;message.textContent='Catalogue search failed. Try again or enter a custom name.';
+  }).searchCatalogueJson(query);
+};
 function commitPlant(p){
   if(!cloudReady)return;
   const next=clone(data),index=next.plants.findIndex(q=>q.id===p.id);if(index>=0)next.plants[index]=p;else next.plants.push(p);
@@ -368,7 +420,7 @@ el('archive-plant').onclick=()=>{if(!draft||!el('plant-form').reportValidity())r
 // Quote every field and prevent spreadsheet formula interpretation in exports.
 function csvCell(v){let s=String(v??'');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
 el('export-csv').onclick=()=>{
-  const rows=[['Plant','Variety','Quantity','Icon category','Flower color','Planted','Archived','Location','Notes','Map X','Map Y'],...data.plants.map(p=>[p.name,p.variety,p.quantity,p.category,p.color,p.planted,p.archived,locationName(p),p.notes,...plantPosition(p)])];
+  const rows=[['Plant','Variety','Quantity','Icon category','Flower color','Planted','Archived','Location','Notes','Map X','Map Y','Catalogue ID','Scientific name'],...data.plants.map(p=>[p.name,p.variety,p.quantity,p.category,p.color,p.planted,p.archived,locationName(p),p.notes,...plantPosition(p),p.catalogueId||'',p.scientificName||''])];
   const url=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
   const a=document.createElement('a');a.href=url;a.download='plantd-plantings.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
