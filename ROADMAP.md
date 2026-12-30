@@ -21,6 +21,7 @@
 ## 3. Usability and persistence
 - [x] Private Apps Script/Sheets adapter with revision protection, v1 migration, mocked persistence and frontend logic tests.
 - [ ] Owner deploys new version and verifies plant save/reload on both devices.
+- [x] JSON-text client/server transport and non-sensitive load error diagnostics, validated with mocked Apps Script calls.
 - [ ] End-to-end browser QA, backups/restore and save failure recovery on deployed app.
 - [ ] Optional GitHub Pages demo deployment (GitHub remains source of truth; Apps Script is the private development/live host).
 
