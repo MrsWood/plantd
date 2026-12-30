@@ -55,14 +55,25 @@ assert.equal(run('loadErrorMessage({message:"Error: Stored garden metadata is in
 assert.equal(run('loadErrorMessage({message:"Unrecognized backend exception containing private details"})'),'The Google Sheets request failed. Check the script execution log.');
 // A mocked active Apps Script browser session checks load and save acknowledgements.
 let reply=JSON.stringify({revision:12,data:state()});let saved=null;
-const bridge={withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(fn){this.failure=fn;return this;},readGardenJson(){this.success(reply);},saveGardenJson(json,rev){saved=JSON.parse(json);this.success(JSON.stringify({ok:true,revision:rev+1}));}};
+const bridge={withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(fn){this.failure=fn;return this;},readGardenJson(){this.success(reply);},searchCatalogueJson(query){assert.equal(query,'coast redwood');this.success(JSON.stringify({ok:true,count:1,results:[{catalogueId:'usda:SESE3',name:'redwood',scientificName:'Sequoia sempervirens',category:'tree',bloom:'Winter',height:'200 - 250',plantingWindows:[]}]}));},saveGardenJson(json,rev){saved=JSON.parse(json);this.success(JSON.stringify({ok:true,revision:rev+1}));}};
 const cloudCtx=vm.createContext({document,window:{innerWidth:390,addEventListener(){}},localStorage:{getItem:()=>null,setItem(){}},google:{script:{run:bridge}},console,confirm:()=>true,addedPot});
 vm.runInContext(fs.readFileSync('model.js','utf8')+'\n'+fs.readFileSync('garden.js','utf8'),cloudCtx);
 const c=s=>vm.runInContext(s,cloudCtx);
 assert.equal(c('cloudReady'),true);assert.equal(c('revision'),12);assert.equal(c('data.features.length'),state().features.length);
 c("setMode('edit');selected=data.features.find(f=>f.type==='pot').id;resizePot(6)");
 assert.equal(c('revision'),13);assert(saved.features.some(f=>f.type==='pot'&&f.r===6));
-reply=JSON.stringify({revision:13,data:{version:2,features:[]}});
+c("el('add-plant').onclick();placePlant({x:400,y:400});el('plant-name').value='coast redwood';el('plant-name').oninput();el('catalogue-search').onclick()");
+assert.equal(nodes.get('catalogue-results').children.length,1);
+nodes.get('catalogue-results').children[0].onclick();
+assert.match(nodes.get('catalogue-season').textContent,/200 - 250/);
+c("el('plant-form').onsubmit({preventDefault(){}})");
+assert.equal(c('revision'),14);assert.equal(saved.plants.at(-1).catalogueId,'usda:SESE3');
+assert.equal(saved.plants.at(-1).scientificName,'Sequoia sempervirens');
+c("openPlant(data.plants.at(-1).id);el('plant-name').value='Custom tree';el('plant-name').oninput();el('plant-form').onsubmit({preventDefault(){}})");
+assert.equal(saved.plants.at(-1).catalogueId,undefined);
+assert.equal(c('revision'),15);
+console.log('PASS: catalogue result selection, seasonal details, linked save and unlink on custom rename.');
+reply=JSON.stringify({revision:15,data:{version:2,features:[]}});
 c('loadCloud()');assert.equal(c('cloudReady'),false);assert.equal(c("el('add-plant').disabled"),true);assert.equal(c("el('undo').disabled"),true);
 assert.match(nodes.get('save-status').textContent,/Invalid garden format/);
 console.log('PASS: JSON transport, mocked live load and save, invalid response diagnostics and read-only failure.');
