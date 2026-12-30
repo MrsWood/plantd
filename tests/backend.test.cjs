@@ -13,7 +13,7 @@ class Sheet {
 }
 const ss={getId:()=> 'local-test-only',getSheetByName:n=>sheets.get(n),insertSheet:n=>{const sheet=new Sheet();sheets.set(n,sheet);return sheet;}};
 let active='owner@example.invalid',locked=false;const props=new Map();
-const ctx=vm.createContext({console,SpreadsheetApp:{getActiveSpreadsheet:()=>ss,openById:id=>{assert.equal(id,'local-test-only');return ss;},flush:()=>{}},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v)})},Session:{getActiveUser:()=>({getEmail:()=>active}),getEffectiveUser:()=>({getEmail:()=> 'owner@example.invalid'})},LockService:{getScriptLock:()=>({waitLock:()=>{assert(!locked);locked=true;},releaseLock:()=>{assert(locked);locked=false;}})}});
+const ctx=vm.createContext({console,ScriptApp:{getService:()=>({getUrl:()=> 'https://script.google.com/macros/s/test-only/dev'})},SpreadsheetApp:{getActiveSpreadsheet:()=>ss,openById:id=>{assert.equal(id,'local-test-only');return ss;},flush:()=>{}},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v)})},Session:{getActiveUser:()=>({getEmail:()=>active}),getEffectiveUser:()=>({getEmail:()=> 'owner@example.invalid'})},LockService:{getScriptLock:()=>({waitLock:()=>{assert(!locked);locked=true;},releaseLock:()=>{assert(locked);locked=false;}})}});
 vm.runInContext(fs.readFileSync('model.js','utf8')+'\n'+fs.readFileSync('apps-script/backend.gs','utf8'),ctx);
 const run=s=>JSON.parse(JSON.stringify(vm.runInContext(s,ctx)));
 const assertThrows=s=>assert.throws(()=>vm.runInContext(s,ctx));
@@ -92,3 +92,17 @@ assert.equal(seasonal.results[1].source,'Extension');
 active='other@example.invalid';assertThrows('lookupFloweringJson(query)');active='owner@example.invalid';
 assert.equal(run('readGarden()').revision,12);
 console.log('PASS: seasonal matching, ambiguity, exact catalogue IDs, unsupported timing, manual overrides, shared calibration and authorization.');
+
+ctx.input.features[1].heightFt=1.5;ctx.input.plants[0].heightFt=2;ctx.input.plants[0].spreadFt=1;
+assert.deepEqual(run('saveGarden(input,12)'),{ok:true,revision:13});
+assert.equal(run('readGarden()').data.features[1].heightFt,1.5);
+assert.equal(run('readGarden()').data.plants[0].heightFt,2);
+assert.equal(run('readGarden()').data.plants[0].spreadFt,1);
+assertThrows('saveGarden({...input,plants:[{...input.plants[0],heightFt:0}]},13)');
+assertThrows('saveGarden({...input,features:[{...input.features[0],heightFt:1},input.features[1]]},13)');
+const info=run('JSON.parse(getAppInfoJson())');
+assert.equal(info.build,run('PLANTD_BUILD'));
+assert.equal(info.url,'https://script.google.com/macros/s/test-only/dev');
+active='other@example.invalid';assertThrows('getAppInfoJson()');active='owner@example.invalid';
+assert.equal(run('readGarden()').revision,13);
+console.log('PASS: dimensions round trip, validation, owner-guarded version check without garden mutation.');

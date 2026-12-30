@@ -10,7 +10,7 @@ A fast, map-first garden memory tool: remember what is planted, where, and when.
 - Place plants at arbitrary map coordinates; support individual plants and quantity-based groups. Row planting deferred; optional freeform group extents may follow.
 - Clear scalable plant-type icons with optional flower color; reduce marker clutter at low zoom.
 - Search a bundled plant catalogue by common and scientific name, with custom plants/varieties and optional sourced seasonal information.
-- View expected flowering by month, clearly distinguishing unknown timing; optional manual flowering months. Adjustable real-world map scale and approximate bed areas.
+- View expected flowering by month with automatic common plant estimates, clearly distinguishing unknown timing; optional manual flowering months. Adjustable real-world map scale and approximate bed areas. Optional read-only 3D seasonal preview with simple rotation, zoom and optional dimension overrides, with no additional hosting.
 - Quick add: plant and position required; quantity defaults to one, planted date defaults to today or can be unknown; variety, color and notes optional.
 - Move, edit, duplicate, search and archive plantings. Retain history. Moving a container moves its contents; reshaping a bed does not relocate existing plants.
 - One private garden shared between devices, secure sign-in, save confirmation, and export/import of all garden data (JSON; CSV for plant list).

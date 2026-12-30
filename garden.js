@@ -20,6 +20,9 @@ const cloud = typeof google !== 'undefined' && !!google.script?.run;
 let data=cloud?{version:2,features:[],plants:[]}:sample(), cloudReady=!cloud, revision=0, pending=null, saving=false, blocked=false, conflict=false;
 if(!cloud){try{const saved=JSON.parse(localStorage.getItem(KEY));if(valid(saved))data=normalizeGarden(saved);}catch{}}
 let showLabels=false;try{showLabels=localStorage.getItem(LABEL_KEY)==='true';}catch{}
+let sceneActive=false,sceneModel=null,sceneDrag=null,seasonPlayTimer=null;
+const scenePointers=new Map();
+const sceneCamera={yaw:-.55,pitch:.75,zoom:1,panX:0,panY:0};
 let seasonActive=false,previewMonth=new Date().getMonth()+1,bloomCache=new Map(),bloomRequest=0,bloomMessage='',measurePoints=[];
 const monthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 el('season-month').value=String(previewMonth);
@@ -27,6 +30,33 @@ let touches=new Map(),pinch=null;
 let mode='view',selected=null,drawing=null,drag=null,history=[],draft=null,nearby=null,clusterMap=new Map(),v={x:0,y:0,w:900,h:660};
 function snap(){history.push(clone(data));if(history.length>40)history.shift();el('undo').disabled=false;}
 function status(message){el('save-status').textContent=message;}
+el('build-label').textContent='Build '+PLANTD_BUILD;
+function openAppInfo(){
+  el('map-options').open=false;el('app-info').hidden=false;el('app-version-status').textContent='This page: '+PLANTD_BUILD;
+  el('app-info').scrollIntoView({block:'nearest'});checkAppVersion();
+}
+function checkAppVersion(){
+  const msg=el('app-version-status'),link=el('app-reopen');
+  msg.textContent='This page: '+PLANTD_BUILD+(cloud?' · Checking server…':' · Local demo');
+  link.hidden=true;
+  if(!cloud){
+    if(typeof location!=='undefined'){link.href=location.href;link.hidden=false;}
+    return;
+  }
+  google.script.run.withSuccessHandler(raw=>{
+    let info;try{info=JSON.parse(raw);}catch{}
+    if(!info||typeof info.build!=='string'){msg.textContent='This page: '+PLANTD_BUILD+' · Server version unavailable.';return;}
+    msg.textContent='This page: '+PLANTD_BUILD+' · Server: '+info.build+(info.build===PLANTD_BUILD?' (matches)':' (newer or different version — reopen)');
+    if(typeof info.url==='string'&&/^https:\/\/script\.google\.com\/[A-Za-z0-9_./-]+\/(?:dev|exec)$/.test(info.url)){
+      link.href=info.url+'?plantd_refresh='+Date.now();link.hidden=false;
+    }
+  }).withFailureHandler(()=>{msg.textContent='This page: '+PLANTD_BUILD+' · Server check failed. Reopen the original deployment URL.';}).getAppInfoJson();
+}
+el('build-label').onclick=openAppInfo;el('app-info-open').onclick=openAppInfo;
+el('app-version-check').onclick=checkAppVersion;
+el('app-info-close').onclick=()=>{el('app-info').hidden=true;};
+el('app-reopen').onclick=e=>{if(saving||pending||draft){e.preventDefault();el('app-version-status').textContent='Save or cancel the planting and wait for Google Sheets before reopening.';}};
+
 function decodeGardenReply(raw){
   if(typeof raw!=='string')throw Error('Unexpected response format. Refresh the app.');
   let result;try{result=JSON.parse(raw);}catch{throw Error('Unreadable server response.');}
@@ -42,7 +72,7 @@ function decodeGardenReply(raw){
 function loadErrorMessage(error){
   const message=String(error?.message||'');
   // Recognize only known messages; avoid exposing sheet identifiers or arbitrary server details.
-  for(const known of ['Access denied','Plantd is not set up','Stored garden metadata is invalid','Invalid garden format','Invalid garden feature','Invalid pot','Invalid outline','Invalid version 1 backup','Too many plantings','Invalid planting','Invalid flowering months','Invalid garden scale','Garden exceeds size limit']){
+  for(const known of ['Access denied','Plantd is not set up','Stored garden metadata is invalid','Invalid garden format','Invalid garden feature','Invalid pot','Invalid outline','Invalid version 1 backup','Too many plantings','Invalid planting','Invalid flowering months','Invalid garden scale','Invalid plant dimensions','Invalid feature height','Garden exceeds size limit']){
     if(message.includes(known))return known+'.';
   }
   if(message.includes('readGardenJson'))return 'The editor and server are out of sync. Refresh the app.';
@@ -54,7 +84,7 @@ function setCloudControls(){
   if(blocked)el('data-menu').open=true;
   el('sync').disabled=saving;
   el('undo').disabled=!cloudReady||!history.length;
-  for(const id of ['edit','add-plant','season-toggle','scale-toggle','scale-save','scale-measure','import','reset','blank','export','export-csv'])el(id).disabled=!cloudReady;
+  for(const id of ['edit','add-plant','season-toggle','scene-toggle','scale-toggle','scale-save','scale-measure','import','reset','blank','export','export-csv'])el(id).disabled=!cloudReady;
 }
 function persist(){
   if(!valid(data)){status('Garden exceeds the supported limits — change or undo before saving.');return;}
@@ -143,8 +173,13 @@ function measurePoint(p){
 }
 function bloomKey(p){return p.id+'|'+(p.catalogueId||'')+'|'+p.name;}
 function bloomInfo(p){
-  if(p.bloomMonths?.length)return {months:p.bloomMonths,period:'Your selected months',source:'Manual override'};
-  return bloomCache.get(bloomKey(p))||{months:[],period:'',source:''};
+  const common=COMMON_BLOOM.lookup(p),cached=bloomCache.get(bloomKey(p));
+  if(p.bloomMonths?.length)return {...common,months:p.bloomMonths,period:'Your selected months',source:'Manual override',kind:'manual'};
+  // A linked taxon's known timing is more specific; otherwise use the immediate
+  // regional common-name profile, then unique catalogue lookups.
+  if(p.catalogueId&&cached?.months?.length)return {...common,...cached,kind:'catalogue'};
+  if(common)return common;
+  return cached?{...cached,kind:'catalogue'}:{months:[],period:'',source:''};
 }
 function seasonState(p){
   if(p.archived)return 'outside-season';
@@ -152,39 +187,94 @@ function seasonState(p){
   return !months.length?'unknown-season':months.includes(previewMonth)?'expected':'outside-season';
 }
 function updateSeasonPanel(){
-  el('season-toggle').setAttribute('aria-pressed',seasonActive);el('view').setAttribute('aria-pressed',mode==='view'&&!seasonActive);
+  el('season-toggle').setAttribute('aria-pressed',seasonActive&&!sceneActive);el('scene-toggle').setAttribute('aria-pressed',sceneActive);el('view').setAttribute('aria-pressed',mode==='view'&&!seasonActive);
   el('season-panel').hidden=!seasonActive;el('plant-filter').disabled=seasonActive;
   if(!seasonActive)return;
   const counts={expected:0,'outside-season':0,'unknown-season':0};
-  for(const p of listPlants())counts[seasonState(p)]++;
+  const calendar=Array(12).fill(0);
+  for(const p of listPlants()){counts[seasonState(p)]++;for(const m of bloomInfo(p).months)calendar[m-1]++;}
+  const calendarEl=el('month-calendar');calendarEl.replaceChildren();const max=Math.max(1,...calendar);
+  calendar.forEach((n,i)=>{const b=document.createElement('button'),bar=document.createElement('i');b.type='button';bar.className='month-bar';bar.style.height=(2+Math.round(n/max*23))+'px';b.append(bar);const label=document.createElement('span');label.textContent=monthNames[i];b.append(label);b.setAttribute('aria-label',monthNames[i]+': '+n+' expected planting records');b.setAttribute('title',monthNames[i]+': '+n);b.setAttribute('aria-pressed',i+1===previewMonth);b.onclick=()=>setPreviewMonth(i+1);calendarEl.append(b);});
   el('bloom-count').textContent=String(counts.expected);el('dormant-count').textContent=String(counts['outside-season']);el('unknown-count').textContent=String(counts['unknown-season']);
   el('season-status').textContent=bloomMessage;
 }
 function refreshBloom(){
   const request=++bloomRequest;
-  const plants=data.plants.filter(p=>!p.archived&&!p.bloomMonths?.length);
-  if(!plants.length||!cloud){bloomMessage=cloud?'':'Catalogue timing is available in the private app. Manual months work here.';render();return;}
+  const plants=data.plants.filter(p=>!p.archived&&!p.bloomMonths?.length&&(p.catalogueId||!COMMON_BLOOM.lookup(p)));
+  if(!plants.length||!cloud){bloomMessage=cloud?'':'Common plant timing is built in. Other catalogue timing is available in the private app.';render();return;}
   bloomMessage='Looking up flowering timing…';render();
   const keys=new Map(plants.map(p=>[p.id,bloomKey(p)]));
   google.script.run.withSuccessHandler(raw=>{
     if(request!==bloomRequest||!seasonActive)return;
     let result;try{result=JSON.parse(raw);}catch{}
-    if(!result?.ok||!Array.isArray(result.results)){bloomMessage=result?.code==='not_installed'?'Import the Plant Catalogue tab, or set months manually.':'Catalogue unavailable. Manual months still work.';render();return;}
+    if(!result?.ok||!Array.isArray(result.results)){bloomMessage=result?.code==='not_installed'?'Common estimates work now. Import Plant Catalogue for other taxa.':'Catalogue unavailable. Common estimates and manual months still work.';render();return;}
     for(const r of result.results)if(keys.has(r.id)&&Array.isArray(r.months)&&r.months.every(m=>Number.isInteger(m)&&m>=1&&m<=12))bloomCache.set(keys.get(r.id),r);
     bloomMessage='';render();
-  }).withFailureHandler(()=>{if(request===bloomRequest&&seasonActive){bloomMessage='Could not load catalogue timing. Manual months still work.';render();}}).lookupFloweringJson(JSON.stringify(plants.map(p=>({id:p.id,name:p.name,catalogueId:p.catalogueId}))));
+  }).withFailureHandler(()=>{if(request===bloomRequest&&seasonActive){bloomMessage='Could not load catalogue timing. Common estimates and manual months still work.';render();}}).lookupFloweringJson(JSON.stringify(plants.map(p=>({id:p.id,name:p.name,catalogueId:p.catalogueId}))));
 }
 function setPreviewMonth(m){
   previewMonth=((m-1+12)%12)+1;el('season-month').value=String(previewMonth);render();
 }
 el('season-toggle').onclick=()=>{
   if(!cloudReady)return;
-  if(seasonActive){setMode('view');return;}
+  if(seasonActive&&!sceneActive){setMode('view');return;}
+  if(sceneActive){sceneActive=false;scenePointers.clear();sceneDrag=null;render();return;}
   setMode('view');seasonActive=true;el('plant-filter').value='active';refreshBloom();
 };
 el('season-month').onchange=e=>setPreviewMonth(Number(e.target.value));
 el('month-prev').onclick=()=>setPreviewMonth(previewMonth-1);
 el('month-next').onclick=()=>setPreviewMonth(previewMonth+1);
+function stopSeasonPlay(){if(seasonPlayTimer!==null){clearInterval(seasonPlayTimer);seasonPlayTimer=null;}el('season-play').textContent='▶ Play year';el('season-play').setAttribute('aria-pressed','false');}
+el('season-play').onclick=()=>{
+  if(seasonPlayTimer!==null){stopSeasonPlay();return;}if(!seasonActive)return;
+  el('season-play').textContent='Ⅱ Pause';el('season-play').setAttribute('aria-pressed','true');
+  seasonPlayTimer=setInterval(()=>setPreviewMonth(previewMonth+1),1500);
+};
+document.addEventListener?.('visibilitychange',()=>{if(document.hidden)stopSeasonPlay();});
+el('scene-toggle').onclick=()=>{
+  if(!cloudReady)return;
+  if(sceneActive){sceneActive=false;scenePointers.clear();sceneDrag=null;render();return;}
+  if(!seasonActive){setMode('view');seasonActive=true;sceneActive=true;el('plant-filter').value='active';refreshBloom();}
+  else{sceneActive=true;draft=null;selected=null;nearby=null;render();}
+};
+function paintScene(){
+  if(!sceneActive||!sceneModel)return;
+  const ok=Plantd3D.paint(el('scene-canvas'),sceneModel,sceneCamera);
+  const scale=sceneModel.calibrated?'Calibrated ground scale':'Estimated ground scale — calibrate in Map options';
+  el('scene-note').textContent=ok?(monthNames[previewMonth-1]+' · '+scale+' · Drag to orbit; pinch to zoom; sizes and foliage are illustrative.'+(sceneModel.shown<sceneModel.total?' Showing '+sceneModel.shown+' of '+sceneModel.total+' records.':'')):'3D canvas unavailable in this browser. Return to Flowering to view the 2D map.';
+}
+function renderScene(){
+  el('scene-wrap').hidden=!sceneActive;map.style.visibility=sceneActive?'hidden':'';
+  el('map-zoom').hidden=sceneActive;el('hint').hidden=sceneActive;
+  if(sceneActive){el('map-scale').hidden=true;sceneModel=Plantd3D.makeScene(data,listPlants(),plantPosition,bloomInfo,previewMonth);paintScene();}
+}
+function adjustCamera(dyaw,dpitch,factor){sceneCamera.yaw+=dyaw;sceneCamera.pitch=Math.max(.24,Math.min(1.48,sceneCamera.pitch+dpitch));sceneCamera.zoom=Math.max(.5,Math.min(4,sceneCamera.zoom*factor));paintScene();}
+el('scene-left').onclick=()=>adjustCamera(-Math.PI/12,0,1);el('scene-right').onclick=()=>adjustCamera(Math.PI/12,0,1);
+el('scene-high').onclick=()=>adjustCamera(0,.15,1);el('scene-low').onclick=()=>adjustCamera(0,-.15,1);
+el('scene-in').onclick=()=>adjustCamera(0,0,1.25);el('scene-out').onclick=()=>adjustCamera(0,0,.8);
+el('scene-fit').onclick=()=>{Object.assign(sceneCamera,{yaw:-.55,pitch:.75,zoom:1,panX:0,panY:0});paintScene();};
+const canvas3d=el('scene-canvas');
+function panScene(dx,dy){
+  sceneCamera.panX=Math.max(-2,Math.min(2,sceneCamera.panX+dx/Math.max(1,canvas3d.clientWidth)));
+  sceneCamera.panY=Math.max(-2,Math.min(2,sceneCamera.panY+dy/Math.max(1,canvas3d.clientHeight)));
+}
+function scenePair(){const [a,b]=scenePointers.values();return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};}
+canvas3d.addEventListener('pointerdown',e=>{
+  if(!sceneActive||e.button!==0||scenePointers.size>=2)return;
+  scenePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  sceneDrag=scenePointers.size===2?scenePair():{x:e.clientX,y:e.clientY};
+  canvas3d.setPointerCapture(e.pointerId);
+});
+canvas3d.addEventListener('pointermove',e=>{
+  if(!sceneDrag||!scenePointers.has(e.pointerId))return;
+  scenePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(scenePointers.size===2){const now=scenePair();panScene(now.x-sceneDrag.x,now.y-sceneDrag.y);adjustCamera(0,0,now.d/sceneDrag.d);sceneDrag=now;return;}
+  const dx=e.clientX-sceneDrag.x,dy=e.clientY-sceneDrag.y;sceneDrag={x:e.clientX,y:e.clientY};
+  if(e.shiftKey){panScene(dx,dy);paintScene();}else adjustCamera(dx*.008,-dy*.006,1);
+});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas3d.addEventListener(type,e=>{if(!scenePointers.delete(e.pointerId))return;sceneDrag=scenePointers.size===1?[...scenePointers.values()][0]:null;});
+canvas3d.addEventListener('wheel',e=>{e.preventDefault();adjustCamera(0,0,e.deltaY<0?1.12:.89);},{passive:false});
+
 
 // Select a tiny container without inflating its physical footprint.
 function nearPot(p,pixels=8){
@@ -223,6 +313,8 @@ function render(){
   if(f&&data.scaleFtPerUnit){const measure=document.createElement('p');measure.textContent=featureMeasure(f);el('selection').append(measure);}
   el('selected-tools').hidden=!(mode==='edit'&&f&&!drawing);if(f&&document.activeElement!==el('feature-name'))el('feature-name').value=f.name;
   el('pot-size-tools').hidden=!(mode==='edit'&&f?.type==='pot'&&!drawing);
+  el('feature-height-tools').hidden=!(mode==='edit'&&f&&['house','raised','deck','pot'].includes(f.type)&&!drawing);
+  if(f&&document.activeElement!==el('feature-height'))el('feature-height').value=String(f.heightFt??'');
   if(f?.type==='pot'){
     el('pot-size').max=String(Math.max(24,Math.ceil(f.r)));
     el('pot-size').value=String(f.r);
@@ -230,12 +322,12 @@ function render(){
   document.querySelector('.edit-only').hidden=mode!=='edit';el('draw-actions').hidden=!drawing;
   el('hint').textContent=mode==='measure'?'Tap two points a known distance apart.':seasonActive?'Choose a month to see expected flowering.':mode==='place'||mode==='move'?'Tap the desired planting location. Drag to pan.':drawing?'Tap the outline points, then Finish outline.':mode==='edit'?'Select and drag a feature; adjust pot size or bed handles.':'Drag the map to pan. Select a feature to view it.';
   map.classList.toggle('editing',mode==='edit');map.classList.toggle('drawing',!!drawing);map.classList.toggle('placing',mode==='place'||mode==='move');
-  updatePlantPanel();updateSeasonPanel();
+  updatePlantPanel();updateSeasonPanel();renderScene();
   el('undo').disabled=!cloudReady||!history.length;
 }
 function setMode(m){
   if(m!=='view'&&!cloudReady)return;
-  mode=m;touches.clear();pinch=null;drag=null;seasonActive=false;++bloomRequest;measurePoints=[];drawing=null;draft=null;nearby=null;selected=null;
+  mode=m;touches.clear();pinch=null;drag=null;sceneActive=false;sceneDrag=null;scenePointers.clear();stopSeasonPlay();seasonActive=false;++bloomRequest;measurePoints=[];drawing=null;draft=null;nearby=null;selected=null;
   el('view').setAttribute('aria-pressed',m==='view');el('edit').setAttribute('aria-pressed',m==='edit');render();
 }
 el('view').onclick=()=>setMode('view');el('edit').onclick=()=>setMode('edit');
@@ -312,6 +404,13 @@ document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{
 el('finish').onclick=()=>{if(!drawing||drawing.points.length<3){el('hint').textContent='Choose at least three outline points.';return;}snap();const f={id:uid(),type:drawing.type,name:'New '+types[drawing.type][0].toLowerCase(),points:drawing.points};data.features.push(f);selected=f.id;drawing=null;persist();render();};
 el('cancel').onclick=()=>{drawing=null;render();};
 el('feature-name').onchange=e=>{const f=data.features.find(x=>x.id===selected);if(f&&e.target.value.trim()){snap();f.name=e.target.value.trim();persist();render();}else render();};
+el('feature-height').onchange=e=>{
+  const f=data.features.find(f=>f.id===selected);if(!cloudReady||mode!=='edit'||!f||!['house','raised','deck','pot'].includes(f.type))return;
+  const value=String(e.target.value).trim(),next=clone(data),feature=next.features.find(q=>q.id===f.id);
+  if(value==='')delete feature.heightFt;else feature.heightFt=Number(value);
+  if(!valid(next)){status('Enter a height between 0.05 and 300 feet.');render();return;}
+  snap();data=normalizeGarden(next);persist();render();
+};
 function resizePot(radius){
   const f=data.features.find(x=>x.id===selected);
   if(!cloudReady||mode!=='edit'||f?.type!=='pot'||!Number.isFinite(radius)||radius<1||radius>20000||radius===f.r)return;
@@ -326,11 +425,11 @@ el('pot-small').onclick=()=>resizePot(2);
 el('pot-medium').onclick=()=>resizePot(3);
 el('pot-large').onclick=()=>resizePot(6);
 el('delete').onclick=()=>{if(!selected||!confirm('Remove this feature? Its plants will stay in their current map positions. You can undo the change.'))return;snap();for(const p of data.plants.filter(p=>p.featureId===selected)){const [x,y]=plantPosition(p);p.x=x;p.y=y;p.featureId=null;}data.features=data.features.filter(f=>f.id!==selected);selected=null;persist();render();};
-el('undo').onclick=()=>{el('map-options').open=false;seasonActive=false;++bloomRequest;if(!cloudReady||!history.length)return;data=history.pop();selected=null;drawing=null;draft=null;nearby=null;mode='view';el('view').setAttribute('aria-pressed','true');el('edit').setAttribute('aria-pressed','false');persist();render();};
-el('blank').onclick=()=>{seasonActive=false;++bloomRequest;if(!cloudReady||!confirm('Start a blank garden? This removes all plants and layout features. Export a backup first if needed.'))return;snap();data={version:2,features:[],plants:[]};selected=null;drawing=null;draft=null;nearby=null;persist();render();};
-el('reset').onclick=()=>{seasonActive=false;++bloomRequest;if(!cloudReady)return;if(!confirm('Replace your current garden (including plantings) with the fictional sample? Export a backup first if needed.'))return;snap();data=sample();selected=null;drawing=null;draft=null;nearby=null;persist();render();};
+el('undo').onclick=()=>{el('map-options').open=false;sceneActive=false;stopSeasonPlay();seasonActive=false;++bloomRequest;if(!cloudReady||!history.length)return;data=history.pop();selected=null;drawing=null;draft=null;nearby=null;mode='view';el('view').setAttribute('aria-pressed','true');el('edit').setAttribute('aria-pressed','false');persist();render();};
+el('blank').onclick=()=>{sceneActive=false;stopSeasonPlay();seasonActive=false;++bloomRequest;if(!cloudReady||!confirm('Start a blank garden? This removes all plants and layout features. Export a backup first if needed.'))return;snap();data={version:2,features:[],plants:[]};selected=null;drawing=null;draft=null;nearby=null;persist();render();};
+el('reset').onclick=()=>{sceneActive=false;stopSeasonPlay();seasonActive=false;++bloomRequest;if(!cloudReady)return;if(!confirm('Replace your current garden (including plantings) with the fictional sample? Export a backup first if needed.'))return;snap();data=sample();selected=null;drawing=null;draft=null;nearby=null;persist();render();};
 el('export').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='plantd-garden.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-el('import').onchange=async e=>{if(!cloudReady){e.target.value='';return;}try{const file=e.target.files[0];if(!file)return;if(file.size>2000000)throw Error('Too large');const d=JSON.parse(await file.text());if(!valid(d))throw Error('Invalid garden');if(confirm('Replace the current garden (including plants) with the backup?')){snap();seasonActive=false;++bloomRequest;data=normalizeGarden(d);selected=null;drawing=null;draft=null;nearby=null;persist();render();}}catch{el('save-status').textContent='Could not restore: invalid garden file';}finally{e.target.value='';}};
+el('import').onchange=async e=>{if(!cloudReady){e.target.value='';return;}try{const file=e.target.files[0];if(!file)return;if(file.size>2000000)throw Error('Too large');const d=JSON.parse(await file.text());if(!valid(d))throw Error('Invalid garden');if(confirm('Replace the current garden (including plants) with the backup?')){snap();sceneActive=false;stopSeasonPlay();seasonActive=false;++bloomRequest;data=normalizeGarden(d);selected=null;drawing=null;draft=null;nearby=null;persist();render();}}catch{el('save-status').textContent='Could not restore: invalid garden file';}finally{e.target.value='';}};
 // A small built-in catalogue. Custom entries and previous plantings work without internet APIs.
 const icons={flower:['🌸','Flower'],bulb:['🧅','Onion / bulb'],garlic:['🧄','Garlic'],tomato:['🍅','Tomato'],pepper:['🌶️','Pepper'],leaf:['🥬','Leafy vegetable'],root:['🥕','Root crop'],pea:['🫛','Pea'],bean:['🫘','Bean'],squash:['🎃','Squash / cucumber'],herb:['🌿','Herb'],berry:['🫐','Berry'],fruit:['🍎','Fruit'],tree:['🌳','Tree'],shrub:['🌿','Shrub'],grass:['🌾','Grass'],other:['🌱','Other plant']};
 const catalogue=Object.entries({
@@ -433,7 +532,12 @@ let catalogueRequest=0;
 function renderBloomForm(){
   if(!draft)return;
   const info=bloomInfo({...draft,name:el('plant-name').value.trim()}),out=el('bloom-month-buttons');out.replaceChildren();
-  el('bloom-form-status').textContent=draft.bloomMonths?.length?'Manual: '+draft.bloomMonths.map(m=>monthNames[m-1]).join(', '):info.period?'Catalogue: '+info.period+(info.months.length?'':' (month mapping unavailable)'):'Automatic catalogue timing when known. Select months to override.';
+  const months=info.months.map(m=>monthNames[m-1]).join(', ');
+  const label=info.kind==='manual'?'Manual':info.kind==='common'?'Automatic Midwest estimate':'Catalogue timing';
+  el('bloom-form-status').textContent=months?label+': '+months:'No flowering months known. Select months to override.';
+  el('automatic-bloom').hidden=!months;el('automatic-bloom').textContent=months?'✿ '+label+': '+months:'';
+  const source=el('bloom-source-link');source.hidden=!/^https:\/\/[^\s]+$/.test(info.source||'');if(!source.hidden)source.href=info.source;
+
   for(let m=1;m<=12;m++){
     const b=document.createElement('button');b.type='button';b.textContent=monthNames[m-1];b.setAttribute('aria-pressed',!!draft.bloomMonths?.includes(m));b.onclick=()=>{
       const selected=new Set(draft.bloomMonths||[]);if(selected.has(m))selected.delete(m);else selected.add(m);
@@ -456,7 +560,8 @@ function fillForm(){
   el('plant-form-title').textContent=existing?'Edit planting':'New planting';
   for(const [id,key] of [['name','name'],['category','category'],['qty','quantity'],['date','planted'],['variety','variety'],['color','color'],['notes','notes']])el('plant-'+id).value=draft[key];
   el('plant-location').textContent='Location: '+locationName(draft);
-  el('plant-more').open=!!(draft.variety||draft.color||draft.notes||draft.planted!==today());
+  el('plant-height').value=String(draft.heightFt??'');el('plant-spread').value=String(draft.spreadFt??'');
+  el('plant-more').open=!!(draft.variety||draft.color||draft.notes||draft.planted!==today()||draft.heightFt||draft.spreadFt);
   el('bloom-override').open=!!draft.bloomMonths?.length;renderBloomForm();
   el('plant-edit-actions').hidden=!existing;
   el('archive-plant').textContent=draft.archived?'Restore to growing':'Archive';
@@ -465,7 +570,7 @@ function fillForm(){
 function openPlant(id,focusMap=false){
   if(!cloudReady)return;
   const p=data.plants.find(p=>p.id===id);if(!p)return;
-  draft=clone(p);mode='view';selected=null;nearby=null;
+  stopSeasonPlay();draft=clone(p);mode='view';selected=null;nearby=null;
   if(focusMap){const [x,y]=plantPosition(p);if(x<v.x||x>v.x+v.w||y<v.y||y>v.y+v.h){v.x=x-v.w/2;v.y=y-v.h/2;}}
   fillForm();render();scrollPanel();
 }
@@ -481,8 +586,10 @@ function placePlant(p){
   fillForm();chooseSuggestions();render();scrollPanel();el('plant-name').focus({preventScroll:true});
 }
 function currentPlant(){
-  return {...draft,name:el('plant-name').value.trim(),category:el('plant-category').value,quantity:Number(el('plant-qty').value),planted:el('plant-date').value,
+  const out={...draft,name:el('plant-name').value.trim(),category:el('plant-category').value,quantity:Number(el('plant-qty').value),planted:el('plant-date').value,
     variety:el('plant-variety').value.trim(),color:el('plant-color').value,notes:el('plant-notes').value.trim()};
+  for(const [id,field] of [['plant-height','heightFt'],['plant-spread','spreadFt']]){const raw=String(el(id).value).trim();if(raw==='')delete out[field];else out[field]=Number(raw);}
+  return out;
 }
 function chooseSuggestions(){
   const query=el('plant-name').value.trim().toLowerCase(),out=el('suggestions');out.replaceChildren();
@@ -493,7 +600,7 @@ function chooseSuggestions(){
   const matchesFound=candidates.filter(c=>c.full.toLowerCase().includes(query));
   const names=new Set(),matches=(matchesFound.length?matchesFound:candidates.filter(c=>shortened&&shortened!==query&&c.full.toLowerCase().includes(shortened))).filter(c=>{const k=c.name.toLowerCase();if(names.has(k))return false;names.add(k);return true;});
   matches.sort((a,b)=>Number(b.name.toLowerCase().startsWith(query))-Number(a.name.toLowerCase().startsWith(query)));
-  const exact=matches.find(c=>c.name.toLowerCase()===query);if(exact)el('plant-category').value=exact.category;
+  const exact=matches.find(c=>c.name.toLowerCase()===query);if(exact)el('plant-category').value=exact.category;else if(draft&&el('plant-category').value==='other'){const profile=COMMON_BLOOM.lookup({name:query});if(profile)el('plant-category').value=profile.form==='tree'?'tree':profile.form==='shrub'?'shrub':'flower';}
   for(const c of matches.slice(0,5)){const b=document.createElement('button');b.type='button';b.textContent=icons[c.category][0]+' '+c.full;b.onclick=()=>selectCataloguePlant(c);out.append(b);}
 }
 function selectCataloguePlant(c){
@@ -555,13 +662,13 @@ function commitPlant(p){
 }
 el('plant-form').onsubmit=e=>{e.preventDefault();if(draft&&el('plant-form').reportValidity())commitPlant(currentPlant());};
 el('cancel-plant').onclick=()=>{draft=null;mode='view';render();};
-el('move-plant').onclick=()=>{if(!draft||!el('plant-form').reportValidity())return;draft=currentPlant();seasonActive=false;++bloomRequest;mode='move';render();map.scrollIntoView({block:'center',behavior:'smooth'});};
-el('duplicate-plant').onclick=()=>{if(!draft||!el('plant-form').reportValidity())return;draft={...currentPlant(),id:uid(),archived:'',planted:today()};seasonActive=false;++bloomRequest;mode='place';render();map.scrollIntoView({block:'center',behavior:'smooth'});};
+el('move-plant').onclick=()=>{if(!draft||!el('plant-form').reportValidity())return;draft=currentPlant();sceneActive=false;stopSeasonPlay();seasonActive=false;++bloomRequest;mode='move';render();map.scrollIntoView({block:'center',behavior:'smooth'});};
+el('duplicate-plant').onclick=()=>{if(!draft||!el('plant-form').reportValidity())return;draft={...currentPlant(),id:uid(),archived:'',planted:today()};sceneActive=false;stopSeasonPlay();seasonActive=false;++bloomRequest;mode='place';render();map.scrollIntoView({block:'center',behavior:'smooth'});};
 el('archive-plant').onclick=()=>{if(!draft||!el('plant-form').reportValidity())return;commitPlant({...currentPlant(),archived:draft.archived?'':today()});};
 // Quote every field and prevent spreadsheet formula interpretation in exports.
 function csvCell(v){let s=String(v??'');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
 el('export-csv').onclick=()=>{
-  const rows=[['Plant','Variety','Quantity','Icon category','Flower color','Planted','Archived','Location','Notes','Map X','Map Y','Catalogue ID','Scientific name'],...data.plants.map(p=>[p.name,p.variety,p.quantity,p.category,p.color,p.planted,p.archived,locationName(p),p.notes,...plantPosition(p),p.catalogueId||'',p.scientificName||''])];
+  const rows=[['Plant','Variety','Quantity','Icon category','Flower color','Planted','Archived','Location','Notes','Map X','Map Y','Catalogue ID','Scientific name','Height (ft)','Spread (ft)','Manual flowering months'],...data.plants.map(p=>[p.name,p.variety,p.quantity,p.category,p.color,p.planted,p.archived,locationName(p),p.notes,...plantPosition(p),p.catalogueId||'',p.scientificName||'',p.heightFt??'',p.spreadFt??'',p.bloomMonths?.join(';')||''])];
   const url=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
   const a=document.createElement('a');a.href=url;a.download='plantd-plantings.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };

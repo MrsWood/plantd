@@ -1,4 +1,5 @@
 // Shared browser / Apps Script validation and schema migration.
+const PLANTD_BUILD='2026.12.30-3D.1';
 const MAX_FEATURES=2000, MAX_PLANTS=5000;
 const FEATURE_TYPES=['bed','raised','pot','deck','house','path','boundary'];
 const PLANT_CATEGORIES=['flower','bulb','garlic','tomato','pepper','leaf','root','pea','bean','squash','herb','berry','fruit','tree','shrub','grass','other'];
@@ -36,6 +37,10 @@ function normalizeGarden(data){
       if(!Array.isArray(f.points)||f.points.length<3||f.points.length>500||!f.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(num)))throw Error('Invalid outline.');
       out.points=f.points.map(p=>[p[0],p[1]]);
     }
+    if(f.heightFt!==undefined){
+      if(!['house','raised','deck','pot'].includes(f.type)||!Number.isFinite(f.heightFt)||f.heightFt<.05||f.heightFt>300)throw Error('Invalid feature height.');
+      out.heightFt=f.heightFt;
+    }
     return out;
   });
   const plantIds=new Set(),anchors=new Set(features.filter(f=>['bed','raised','pot'].includes(f.type)).map(f=>f.id));
@@ -54,6 +59,7 @@ function normalizeGarden(data){
       if(!str(p.catalogueId,100,true)||!/^(usda|garden):[A-Za-z0-9_-]+$/.test(p.catalogueId)||!str(p.scientificName,220))throw Error('Invalid plant catalogue reference.');
       out.catalogueId=p.catalogueId;out.scientificName=p.scientificName;
     }
+    for(const field of ['heightFt','spreadFt'])if(p[field]!==undefined){if(!Number.isFinite(p[field])||p[field]<.05||p[field]>350)throw Error('Invalid plant dimensions.');out[field]=p[field];}
     if(p.bloomMonths!==undefined){
       if(!Array.isArray(p.bloomMonths)||p.bloomMonths.length>12||!p.bloomMonths.every(m=>Number.isInteger(m)&&m>=1&&m<=12))throw Error('Invalid flowering months.');
       if(p.bloomMonths.length)out.bloomMonths=[...new Set(p.bloomMonths)].sort((a,b)=>a-b);

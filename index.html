@@ -5,12 +5,14 @@
 <title>Plantd — Garden map</title>
 <link rel="stylesheet" href="styles.css">
 <script src="model.js" defer></script>
+<script src="common-bloom.js" defer></script>
+<script src="scene3d.js" defer></script>
 <script src="garden.js" defer></script>
 </head>
 <body>
 <header>
   <div class="brand"><span class="mark" aria-hidden="true">✿</span> Plantd<span class="dot">.</span></div>
-  <span id="save-status" role="status" aria-live="polite">Loading garden…</span>
+  <div class="header-state"><span id="save-status" role="status" aria-live="polite">Loading garden…</span><button id="build-label" type="button" aria-label="Check Plantd version"></button></div>
 </header>
 <main>
   <section class="toolbar" aria-label="Garden tools">
@@ -19,19 +21,29 @@
       <button id="view" aria-pressed="true">Explore</button>
       <button id="add-plant" class="primary">+ Plant</button>
       <button id="season-toggle" aria-pressed="false">Flowering</button>
+      <button id="scene-toggle" aria-pressed="false">3D garden</button>
       <button id="edit" aria-pressed="false">Edit layout</button>
       <details id="map-options" class="map-options"><summary>Map options</summary>
         <div class="map-option-menu"><button id="undo" disabled>Undo</button>
         <button id="map-label-toggle" aria-pressed="false">Show names</button>
-        <button id="scale-toggle">Calibrate scale</button></div>
+        <button id="scale-toggle">Calibrate scale</button><button id="app-info-open">App version / refresh</button></div>
       </details>
     </div>
+  </section>
+  <section id="app-info" class="scale-panel" hidden aria-label="App version and refresh">
+    <h2>App version</h2><p id="app-version-status"></p>
+    <button id="app-version-check" type="button">Check server version</button>
+    <a id="app-reopen" class="button primary" target="_blank" rel="noopener" hidden>Open fresh copy ↗</a>
+    <button id="app-info-close" type="button">Close</button>
+    <p class="small">Save your work before reopening. On iPhone, close and reopen the Home Screen app or use the original deployment URL in Safari.</p>
   </section>
   <section id="season-panel" class="season-panel" hidden aria-label="Expected flowering">
     <div class="month-control"><button id="month-prev" aria-label="Previous month">‹</button>
       <select id="season-month" aria-label="Flowering month"><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select>
       <button id="month-next" aria-label="Next month">›</button></div>
     <div class="season-legend"><span><i class="season-dot blooming"></i><strong id="bloom-count">0</strong> expected</span><span><i class="season-dot dormant"></i><strong id="dormant-count">0</strong> outside season</span><span><i class="season-dot unknown"></i><strong id="unknown-count">0</strong> unknown</span></div>
+    <div id="month-calendar" class="month-calendar" aria-label="Flowering coverage by month"></div>
+    <button id="season-play" type="button" aria-pressed="false">▶ Play year</button>
     <p id="season-status" role="status"></p>
     <p class="season-note">Approximate northern-hemisphere flowering / reproductive season, not a forecast. Unknown plants remain visible.</p>
   </section>
@@ -45,7 +57,8 @@
   <div class="workspace">
     <section class="map-wrap" aria-label="Interactive garden map">
       <svg id="map" viewBox="0 0 900 660" aria-label="Garden plan" xmlns="http://www.w3.org/2000/svg"></svg>
-      <div class="zoom" aria-label="Map zoom"><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button><button id="fit" aria-label="Fit map">Fit</button></div>
+      <div id="scene-wrap" hidden><canvas id="scene-canvas" aria-label="Rotatable schematic seasonal garden"></canvas><div class="scene-controls" aria-label="3D camera controls"><button id="scene-left" aria-label="Rotate left">↶</button><button id="scene-right" aria-label="Rotate right">↷</button><button id="scene-high" aria-label="Tilt more overhead">↑</button><button id="scene-low" aria-label="Tilt more horizontal">↓</button><button id="scene-in" aria-label="Zoom in">+</button><button id="scene-out" aria-label="Zoom out">−</button><button id="scene-fit">Reset</button></div><div id="scene-note"></div></div>
+      <div id="map-zoom" class="zoom" aria-label="Map zoom"><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button><button id="fit" aria-label="Fit map">Fit</button></div>
       <div id="map-scale" class="map-scale" hidden><span id="map-scale-label"></span><div id="map-scale-line"></div></div>
       <div id="hint" class="hint">Drag the map to pan. Select a feature to view it.</div>
     </section>
@@ -59,7 +72,7 @@
             <input id="plant-name" maxlength="80" placeholder="e.g. Daffodil, tomato, garlic" autocomplete="off" required>
             <div id="suggestions" class="suggestions"></div>
             <button id="catalogue-search" type="button" hidden>Search full catalogue</button>
-            <p id="catalogue-status" class="small" aria-live="polite"></p>
+            <p id="catalogue-status" class="small" aria-live="polite"></p><p id="automatic-bloom" class="small" hidden></p>
             <div id="catalogue-results" class="suggestions"></div>
             <div id="catalogue-season" class="catalogue-season small" hidden></div>
             <div class="form-row"><div><label for="plant-category">Icon</label><select id="plant-category"></select></div><div><label for="plant-qty">Quantity</label><div class="qty-stepper"><button id="qty-minus" type="button" aria-label="Decrease quantity">−</button><input id="plant-qty" type="number" min="1" max="10000" inputmode="numeric" required value="1"><button id="qty-plus" type="button" aria-label="Increase quantity">+</button></div></div></div>
@@ -68,9 +81,10 @@
               <label for="plant-date">Planted (blank if unknown)</label><input id="plant-date" type="date">
               <label for="plant-variety">Variety</label><input id="plant-variety" maxlength="80" placeholder="Optional">
               <label for="plant-color">Flower color</label><select id="plant-color"><option value="">Default</option><option value="yellow">Yellow</option><option value="pink">Pink</option><option value="white">White</option><option value="purple">Purple</option><option value="red">Red</option><option value="orange">Orange</option><option value="blue">Blue</option></select>
+              <div class="form-row"><div><label for="plant-height">Height (ft, optional)</label><input id="plant-height" type="number" min=".05" max="350" step="any" inputmode="decimal" placeholder="Auto"></div><div><label for="plant-spread">Spread (ft, optional)</label><input id="plant-spread" type="number" min=".05" max="350" step="any" inputmode="decimal" placeholder="Auto"></div></div>
               <label for="plant-notes">Notes</label><textarea id="plant-notes" maxlength="500" rows="2" placeholder="Optional"></textarea>
             </details>
-            <details id="bloom-override"><summary>Expected flowering months</summary><p id="bloom-form-status" class="small"></p><div id="bloom-month-buttons" class="bloom-month-buttons"></div><button type="button" id="bloom-auto">Use catalogue timing</button></details>
+            <details id="bloom-override"><summary>Expected flowering months</summary><p id="bloom-form-status" class="small"></p><div id="bloom-month-buttons" class="bloom-month-buttons"></div><a id="bloom-source-link" href="" target="_blank" rel="noopener" hidden>View timing source ↗</a><button type="button" id="bloom-auto">Use automatic timing</button></details>
             <div class="plant-form-actions"><button type="button" id="cancel-plant">Cancel</button><button type="submit" class="primary" id="save-plant">Save planting</button></div>
           </form>
           <div id="plant-edit-actions" class="feature-buttons" hidden>
@@ -87,6 +101,7 @@
       <div id="selection"><h2>Garden features</h2><p>Select a bed, pot or building on the map.</p></div>
       <div id="selected-tools" hidden>
         <label for="feature-name">Name</label><input id="feature-name" maxlength="80">
+        <div id="feature-height-tools" hidden><label for="feature-height">3D height (ft, optional)</label><input id="feature-height" type="number" inputmode="decimal" min=".05" max="300" step="any" placeholder="Auto"></div>
         <div id="pot-size-tools" hidden>
           <label for="pot-size">Pot size</label>
           <input id="pot-size" type="range" min="1" max="24" step="0.5" value="3" aria-label="Pot size">

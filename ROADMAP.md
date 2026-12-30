@@ -33,5 +33,8 @@ The public demo is fictional and browser-local. The private layout is never comm
 
 ## 4. Optional visualization
 - [x] Saved adjustable feet-per-map-unit calibration, scale bar, estimated feature areas and pot diameters. Owner needs to enter private calibration once.
-- [ ] Add plant height/spread overrides for 3D.
-- [ ] Explore a reversible read-only 3D or isometric view from existing geometry; show schematic plant forms and use sourced mature heights only where available.
+- [x] Add optional plant height/spread and structure height overrides for 3D.
+- [x] Read-only rotatable 3D seasonal preview from existing geometry, schematic plant forms and approximate dimensions; verified with a synthetic scene and logic tests.
+- [x] Built-in estimates for 76 common garden types, month calendar and year playback.
+- [x] Build number and owner-only version check/fresh-copy link.
+- [ ] Validate the 3D controls and visual proportions on the owner’s live iPhone/laptop.
