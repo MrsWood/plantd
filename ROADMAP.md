@@ -16,13 +16,15 @@
 - [x] Full backup and CSV plant list export.
 - [x] Build broad USDA catalogue and regional planting-season references; preserve starter suggestions and optional stable catalogue links.
 - [ ] Owner imports Plant Catalogue CSV and verifies full-catalogue search on the live Apps Script host.
-- [ ] Expand verified seasonal coverage and use linked records for a flower/planting calendar.
-- [ ] Draw row/area extents.
+- [x] Expected flowering month preview: catalogue lookup, manual month overrides, distinct expected/outside/unknown states (mocked).
+- [ ] Expand verified seasonal coverage and build planting-calendar recommendations.
+- [ ] Optional freeform group extent; row planting deferred by owner. Quantity-based groups remain supported.
 - [ ] Verify typical entry takes 5–15 seconds.
 
 ## 3. Usability and persistence
 - [x] Private Apps Script/Sheets adapter with revision protection, v1 migration, mocked persistence and frontend logic tests.
-- [ ] Owner deploys new version and verifies plant save/reload on both devices.
+- [x] Owner confirmed private /dev app works on iPhone home screen and laptop.
+- [x] Mobile bottom-sheet plant entry, recent choices, quantity stepper, tap/pan separation and pinch zoom (logic tests; live iPhone verification pending).
 - [x] JSON-text client/server transport and non-sensitive load error diagnostics, validated with mocked Apps Script calls.
 - [ ] End-to-end browser QA, backups/restore and save failure recovery on deployed app.
 - [ ] Optional GitHub Pages demo deployment (GitHub remains source of truth; Apps Script is the private development/live host).
@@ -30,5 +32,6 @@
 The public demo is fictional and browser-local. The private layout is never committed.
 
 ## 4. Optional visualization
-- [ ] Calibrate the map scale and allow plant height/spread overrides.
+- [x] Saved adjustable feet-per-map-unit calibration, scale bar, estimated feature areas and pot diameters. Owner needs to enter private calibration once.
+- [ ] Add plant height/spread overrides for 3D.
 - [ ] Explore a reversible read-only 3D or isometric view from existing geometry; show schematic plant forms and use sourced mature heights only where available.
