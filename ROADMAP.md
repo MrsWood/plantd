@@ -1,24 +1,25 @@
 # Roadmap
 
-## 1. Interactive layout — initial prototype
-- [x] Fictional freeform sample layout and responsive page.
-- [x] Implement panning and button/mouse-wheel zoom.
-- [x] Implement adding/editing/moving/removing features and undo.
-- [x] Implement browser-local saving and layout JSON export/restore.
-- [ ] Browser interaction QA, including a real iPhone and touch gestures.
-- [ ] Import the user's real starting layout into private storage (never public source).
+## 1. Interactive layout
+- [x] Fictional freeform sample layout, responsive page, panning and zoom.
+- [x] Draw, rename, move, reshape and remove features; undo; optional property outline.
+- [x] Browser-local saving, full garden export and restore.
+- [x] Owner confirmed private Sheets layout saving.
+- [ ] Browser interaction QA on a real iPhone and laptop.
+- [ ] Owner to import the private traced layout (never public source).
 
 ## 2. Planting workflow
-- [ ] Plant catalogue/search and custom entries.
-- [ ] Point/row/area planting and appropriate vector icons.
-- [ ] Container-relative plant positions, plant moves and archiving.
-- [ ] Search, density-aware markers and history.
+- [x] Starter catalogue/search, custom names, variety, date, quantity, color and notes.
+- [x] Point planting with quantity-based groups, distinct category icons, optional flower color.
+- [x] Container-relative positions, moves, duplicate, archive/restore, plant search and nearby marker grouping.
+- [x] Full backup and CSV plant list export.
+- [ ] Draw row/area extents; richer scientific names and regional seasonal guidance from sourced datasets.
+- [ ] Verify typical entry takes 5–15 seconds.
 
 ## 3. Usability and persistence
-- [ ] Test 5–15-second plant entry; refine controls.
-- [x] Initial private Apps Script/Sheets layout adapter with revision conflict protection and mock tests.
-- [ ] Deploy and verify cross-device layout saves; plant record synchronization remains pending.
-- [ ] Validate permissions, backups and restore.
-- [ ] GitHub Pages demo, private live deployment.
+- [x] Private Apps Script/Sheets adapter with revision protection, v1 migration, mocked persistence and frontend logic tests.
+- [ ] Owner deploys new version and verifies plant save/reload on both devices.
+- [ ] End-to-end browser QA, backups/restore and save failure recovery on deployed app.
+- [ ] Verify GitHub Pages demo deployment.
 
-The prototype currently implements layout only; it is not a complete garden tracker. Browser QA and real Google deployment verification remain outstanding. The public demo must never contain a real garden layout.
+The public demo is fictional and browser-local. The private layout is never committed.
