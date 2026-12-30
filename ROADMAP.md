@@ -14,7 +14,9 @@
 - [x] Point planting with quantity-based groups, distinct category icons, optional flower color.
 - [x] Container-relative positions, moves, duplicate, archive/restore, plant search and nearby marker grouping.
 - [x] Full backup and CSV plant list export.
-- [ ] Replace hand-built name coverage with an openly sourced broad plant catalogue; regional seasonal guidance separately.
+- [x] Build broad USDA catalogue and regional planting-season references; preserve starter suggestions and optional stable catalogue links.
+- [ ] Owner imports Plant Catalogue CSV and verifies full-catalogue search on the live Apps Script host.
+- [ ] Expand verified seasonal coverage and use linked records for a flower/planting calendar.
 - [ ] Draw row/area extents.
 - [ ] Verify typical entry takes 5–15 seconds.
 
@@ -26,3 +28,7 @@
 - [ ] Optional GitHub Pages demo deployment (GitHub remains source of truth; Apps Script is the private development/live host).
 
 The public demo is fictional and browser-local. The private layout is never committed.
+
+## 4. Optional visualization
+- [ ] Calibrate the map scale and allow plant height/spread overrides.
+- [ ] Explore a reversible read-only 3D or isometric view from existing geometry; show schematic plant forms and use sourced mature heights only where available.
