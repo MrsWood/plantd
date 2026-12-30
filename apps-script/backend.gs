@@ -84,3 +84,43 @@ function saveGardenJson(json, expectedRevision) {
   if (typeof json !== 'string' || json.length > 2000000) throw new Error('Invalid garden request.');
   return JSON.stringify(saveGarden(JSON.parse(json), expectedRevision));
 }
+
+// Static botanical reference tab; no external runtime requests and no garden writes.
+const CATALOGUE_HEADER=['catalogue_id','common_name','scientific_name','aliases','family','category','growth_habit','flowering_period','flowering_source','mature_height_ft','planting_windows','planting_region','planting_source','record_source'];
+function searchCatalogueJson(query) {
+  assertOwner_();
+  if(typeof query!=='string'||query.trim().length<2||query.length>80)return JSON.stringify({ok:false,code:'invalid_query'});
+  const sheet=spreadsheet_().getSheetByName('Plant Catalogue');
+  if(!sheet)return JSON.stringify({ok:false,code:'not_installed'});
+  const n=sheet.getLastRow()-1;
+  if(n<1||n>100000)return JSON.stringify({ok:false,code:'invalid_catalogue'});
+  const header=sheet.getRange(1,1,1,CATALOGUE_HEADER.length).getDisplayValues()[0];
+  if(header.some((v,i)=>v.replace(/^\uFEFF/,'')!==CATALOGUE_HEADER[i]))return JSON.stringify({ok:false,code:'invalid_catalogue'});
+  const q=query.trim().toLowerCase(),short=q.replace(/\s+(trees?|plants?)$/,'').trim();
+  const rows=sheet.getRange(2,1,n,4).getDisplayValues();
+  function rank(row,term){
+    if(!term)return 0;
+    const [,common,scientific,aliases]=row.map(v=>v.toLowerCase());
+    if(common===term)return 100;
+    if(scientific===term)return 95;
+    if(common.startsWith(term))return 85;
+    if(scientific.startsWith(term))return 80;
+    if(common.includes(term))return 65;
+    if(scientific.includes(term))return 60;
+    if(aliases.includes(term))return 40;
+    return 0;
+  }
+  let matches=[];
+  rows.forEach((row,i)=>{
+    if(!/^(usda|garden):[A-Za-z0-9_-]+$/.test(row[0]))return;
+    const score=rank(row,q)||((short!==q&&short.length>=2)?Math.max(0,rank(row,short)-20):0);
+    if(score)matches.push({row:i+2,score:score+(row[0].startsWith('garden:')?4:0)});
+  });
+  matches.sort((a,b)=>b.score-a.score||a.row-b.row);
+  const results=matches.slice(0,10).map(m=>{
+    const r=sheet.getRange(m.row,1,1,CATALOGUE_HEADER.length).getDisplayValues()[0];
+    let plantingWindows=[];try{const windows=JSON.parse(r[10]);if(Array.isArray(windows))plantingWindows=windows;}catch{}
+    return {catalogueId:r[0],name:r[1]||r[2],scientificName:r[2],category:PLANT_CATEGORIES.includes(r[5])?r[5]:'other',bloom:r[7],bloomSource:r[8],height:r[9],plantingWindows,region:r[11],plantingSource:r[12],source:r[13]};
+  });
+  return JSON.stringify({ok:true,count:matches.length,results});
+}
