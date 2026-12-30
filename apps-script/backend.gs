@@ -35,7 +35,7 @@ function spreadsheet_() {
 
 function readState_(sheet) {
   if (!sheet || sheet.getLastRow() === 0) return {revision:0, data:null};
-  const [version, revision, count, plantCountRaw] = sheet.getRange(1,1,1,4).getValues()[0];
+  const [version, revision, count, plantCountRaw,scaleFtPerUnit] = sheet.getRange(1,1,1,5).getValues()[0];
   const plantCount=version===1?0:plantCountRaw;
   if (![1,2].includes(version) || !Number.isSafeInteger(revision) || revision < 1 ||
       !Number.isInteger(count) || count < 0 || count > MAX_FEATURES ||
@@ -43,7 +43,7 @@ function readState_(sheet) {
     throw new Error('Stored garden metadata is invalid. Do not overwrite it.');
   }
   const records=count+plantCount ? sheet.getRange(2,1,count+plantCount,1).getValues().map(row=>JSON.parse(row[0])) : [];
-  return {revision, data:normalizeGarden({version:2,features:records.slice(0,count),plants:records.slice(count)})};
+  return {revision, data:normalizeGarden({version:2,features:records.slice(0,count),plants:records.slice(count),...(version===2&&scaleFtPerUnit!==''&&scaleFtPerUnit!==null?{scaleFtPerUnit}:{})})};
 }
 
 function readGarden() {
@@ -63,12 +63,12 @@ function saveGarden(data, expectedRevision) {
     if (old.revision !== expectedRevision) return {ok:false, conflict:true, revision:old.revision};
     if (!sheet) sheet = ss.insertSheet(LAYOUT_SHEET);
     const revision = old.revision + 1;
-    const rows = [[2,revision,normalized.features.length,normalized.plants.length], ...[...normalized.features,...normalized.plants].map(record => [JSON.stringify(record),'','',''])];
+    const rows = [[2,revision,normalized.features.length,normalized.plants.length,normalized.scaleFtPerUnit??''], ...[...normalized.features,...normalized.plants].map(record => [JSON.stringify(record),'','','',''])];
     // Clear superseded rows in the same range write, preserving consistency.
     const oldCount = old.data ? old.data.features.length+old.data.plants.length : 0;
-    while (rows.length < oldCount + 1) rows.push(['','','','']);
+    while (rows.length < oldCount + 1) rows.push(['','','','','']);
     if (sheet.getMaxRows() < rows.length) sheet.insertRowsAfter(sheet.getMaxRows(),rows.length-sheet.getMaxRows());
-    sheet.getRange(1,1,rows.length,4).setValues(rows);
+    sheet.getRange(1,1,rows.length,5).setValues(rows);
     SpreadsheetApp.flush();
     return {ok:true,revision};
   });
@@ -123,4 +123,36 @@ function searchCatalogueJson(query) {
     return {catalogueId:r[0],name:r[1]||r[2],scientificName:r[2],category:PLANT_CATEGORIES.includes(r[5])?r[5]:'other',bloom:r[7],bloomSource:r[8],height:r[9],plantingWindows,region:r[11],plantingSource:r[12],source:r[13]};
   });
   return JSON.stringify({ok:true,count:matches.length,results});
+}
+
+// Resolve seasonal references in one read-only batch, never guess from partial names.
+// A named regional garden profile is preferred for an unlinked, exact common-name
+// match. Otherwise ambiguous taxonomic matches remain unknown.
+function lookupFloweringJson(json) {
+  assertOwner_();
+  if(typeof json!=='string'||json.length>1500000)throw Error('Invalid flowering request.');
+  const plants=JSON.parse(json);
+  if(!Array.isArray(plants)||plants.length>MAX_PLANTS||plants.some(p=>!p||typeof p.id!=='string'||p.id.length>100||typeof p.name!=='string'||p.name.length>80||(p.catalogueId!==undefined&&(typeof p.catalogueId!=='string'||p.catalogueId.length>100))))throw Error('Invalid flowering request.');
+  const sheet=spreadsheet_().getSheetByName('Plant Catalogue');
+  if(!sheet)return JSON.stringify({ok:false,code:'not_installed'});
+  const n=sheet.getLastRow()-1;
+  if(n<1||n>100000)return JSON.stringify({ok:false,code:'invalid_catalogue'});
+  const header=sheet.getRange(1,1,1,CATALOGUE_HEADER.length).getDisplayValues()[0];
+  if(header.some((v,i)=>v.replace(/^\uFEFF/,'')!==CATALOGUE_HEADER[i]))return JSON.stringify({ok:false,code:'invalid_catalogue'});
+  const names=sheet.getRange(2,1,n,3).getDisplayValues(),timings=sheet.getRange(2,8,n,2).getDisplayValues();
+  const byId=new Map(),byName=new Map();
+  const add=(name,row)=>{const key=name.trim().toLowerCase();if(!key)return;if(!byName.has(key))byName.set(key,[]);byName.get(key).push(row);};
+  names.forEach((r,i)=>{
+    if(!/^(usda|garden):[A-Za-z0-9_-]+$/.test(r[0]))return;
+    const row={catalogueId:r[0],period:timings[i][0],source:timings[i][1]};
+    byId.set(r[0],row);add(r[1],row);if(r[2]!==r[1])add(r[2],row);
+  });
+  return JSON.stringify({ok:true,results:plants.map(p=>{
+    let row=p.catalogueId?byId.get(p.catalogueId):null;
+    if(!p.catalogueId){
+      const candidates=[...new Set(byName.get(p.name.trim().toLowerCase())||[])], regional=candidates.filter(r=>r.catalogueId.startsWith('garden:'));
+      row=regional.length===1?regional[0]:candidates.length===1?candidates[0]:null;
+    }
+    return {id:p.id,period:row?.period||'',source:row?.source||'',months:floweringMonths(row?.period||''),catalogueId:row?.catalogueId||''};
+  })});
 }
