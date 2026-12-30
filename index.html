@@ -20,6 +20,7 @@
       <button id="add-plant" class="primary">+ Plant</button>
       <button id="edit" aria-pressed="false">Edit layout</button>
       <button id="undo" disabled>Undo</button>
+      <button id="map-label-toggle" aria-pressed="false">Show names</button>
     </div>
   </section>
   <div class="workspace">
@@ -61,6 +62,12 @@
       <div id="selection"><h2>Garden features</h2><p>Select a bed, pot or building on the map.</p></div>
       <div id="selected-tools" hidden>
         <label for="feature-name">Name</label><input id="feature-name" maxlength="80">
+        <div id="pot-size-tools" hidden>
+          <label for="pot-size">Pot size</label>
+          <input id="pot-size" type="range" min="1" max="24" step="0.5" value="3" aria-label="Pot size">
+          <div class="pot-presets"><button type="button" id="pot-small">Small</button><button type="button" id="pot-medium">Medium</button><button type="button" id="pot-large">Large</button></div>
+          <p class="small">Adjust the circle to match the pot on your map.</p>
+        </div>
         <button id="delete" class="danger">Remove feature</button>
       </div>
       <div class="edit-only" hidden>
