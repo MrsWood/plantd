@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 class Node {
-  constructor(tag='div'){this.tag=tag;this.children=[];this.attributes={};this.dataset={};this.hidden=false;this.value='';this.classList={toggle(){}};this.clientWidth=390;this.clientHeight=360;this.events={};}
+  constructor(tag='div'){this.tag=tag;this.children=[];this.attributes={};this.dataset={};this.style={};this.hidden=false;this.value='';this.classList={toggle(){}};this.clientWidth=390;this.clientHeight=360;this.events={};}
   append(...nodes){this.children.push(...nodes);if(this.tag==='select'&&!this.value&&nodes[0]?.value)this.value=nodes[0].value;}
   replaceChildren(...nodes){this.children=[...nodes];}
   setAttribute(k,v){this.attributes[k]=String(v);if(k==='data-id')this.dataset.id=String(v);if(k==='data-marker')this.dataset.marker=String(v);}
@@ -53,6 +53,52 @@ assert.throws(()=>run('decodeGardenReply(JSON.stringify({revision:12,data:null})
 assert.throws(()=>run('decodeGardenReply(JSON.stringify({revision:12,data:{version:2,features:[]}}))'),/Invalid garden format/);
 assert.equal(run('loadErrorMessage({message:"Error: Stored garden metadata is invalid. Do not overwrite it."})'),'Stored garden metadata is invalid.');
 assert.equal(run('loadErrorMessage({message:"Unrecognized backend exception containing private details"})'),'The Google Sheets request failed. Check the script execution log.');
+// Real-world scale UI and geometry are deliberately independent of the private property.
+run("saveScale(100)");
+assert.equal(state().scaleFtPerUnit,.2);
+assert.equal(JSON.parse(storage.get('plantd.layout.demo.v1')).scaleFtPerUnit,.2);
+assert.equal(nodes.get('map-scale').hidden,false);
+assert.ok(parseFloat(nodes.get('map-scale-line').style.width)>0);
+assert.match(run("featureMeasure({type:'bed',points:[[0,0],[10,0],[10,10],[0,10]]})"),/4 sq ft/);
+run("el('scale-distance').value='10';setMode('measure');measurePoint({x:10,y:10});measurePoint({x:60,y:10})");
+assert.equal(Number(nodes.get('scale-units').value),100);
+run("setMode('view');el('add-plant').onclick();placePlant({x:400,y:400});el('plant-name').value='Test flower';el('plant-name').oninput();el('qty-plus').onclick()");
+assert.equal(nodes.get('plant-form-wrap').hidden,false);
+assert.equal(nodes.get('plant-scrim').hidden,false);
+assert.equal(Number(nodes.get('plant-qty').value),2);
+nodes.get('bloom-month-buttons').children[4].onclick();
+nodes.get('bloom-month-buttons').children[5].onclick();
+run("el('plant-form').onsubmit({preventDefault(){}})");
+assert.deepEqual(state().plants.at(-1).bloomMonths,[5,6]);
+assert.equal(nodes.get('plant-form-wrap').hidden,true);
+run("el('season-toggle').onclick();setPreviewMonth(5)");
+assert.equal(run("seasonState(data.plants.at(-1))"),'expected');
+assert.equal(nodes.get('bloom-count').textContent,'1');
+run("setPreviewMonth(12)");
+assert.equal(run("seasonState(data.plants.at(-1))"),'outside-season');
+run("el('month-next').onclick()");
+assert.equal(run('previewMonth'),1);
+assert.ok(Number(nodes.get('unknown-count').textContent)>=1);
+run("el('season-toggle').onclick()");
+assert.equal(nodes.get('season-panel').hidden,true);
+// A touch drag over a feature pans rather than opening it; pinch must not place plants.
+const mapNode=nodes.get('map'),touch=(id,x,y,type)=>({pointerType:'touch',pointerId:id,clientX:x,clientY:y,button:0,type,target:{dataset:{id:'p1'},closest:()=>null}});
+run("setMode('view')");
+mapNode.events.pointerdown(touch(1,100,100,'pointerdown'));
+mapNode.events.pointermove(touch(1,120,120,'pointermove'));
+mapNode.events.pointerup(touch(1,120,120,'pointerup'));
+assert.equal(run('selected'),null);
+run("el('add-plant').onclick()");
+const priorZoom=run('v.w'),priorPlants=state().plants.length;
+mapNode.events.pointerdown(touch(1,100,100,'pointerdown'));
+mapNode.events.pointerdown(touch(2,200,100,'pointerdown'));
+mapNode.events.pointermove(touch(2,250,100,'pointermove'));
+assert.ok(run('v.w')<priorZoom);
+mapNode.events.pointerup(touch(2,250,100,'pointerup'));
+mapNode.events.pointerup(touch(1,100,100,'pointerup'));
+assert.equal(state().plants.length,priorPlants);assert.equal(run('draft'),null);
+run("setMode('view');el('fit').onclick()");
+console.log('PASS: touch drag and pinch do not accidentally select or plant.');
 // A mocked active Apps Script browser session checks load and save acknowledgements.
 let reply=JSON.stringify({revision:12,data:state()});let saved=null;
 const bridge={withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(fn){this.failure=fn;return this;},readGardenJson(){this.success(reply);},searchCatalogueJson(query){assert.equal(query,'coast redwood');this.success(JSON.stringify({ok:true,count:1,results:[{catalogueId:'usda:SESE3',name:'redwood',scientificName:'Sequoia sempervirens',category:'tree',bloom:'Winter',height:'200 - 250',plantingWindows:[]}]}));},saveGardenJson(json,rev){saved=JSON.parse(json);this.success(JSON.stringify({ok:true,revision:rev+1}));}};
@@ -80,3 +126,15 @@ console.log('PASS: JSON transport, mocked live load and save, invalid response d
 console.log('Catalogue:',run('catalogue.length'),'entries');
 console.log('PASS: small adjustable pots, anchored plant resize, nearby pot tap, label preference, magnolia/redwood search.');
 console.log('PASS: DOM-shim app initialization, v1 local migration, quick add, catalogue, quantities, relative location, clustering, duplicate, move, archive/restore, detach/undo, local persistence.');
+
+// Mock a cloud lookup following successful load, and confirm changing months is local.
+let lookups=0;bridge.lookupFloweringJson=function(json){lookups++;const plants=JSON.parse(json);this.success(JSON.stringify({ok:true,results:plants.map(p=>({id:p.id,period:'Summer',source:'Test',months:[6,7,8]}))}));};
+reply=JSON.stringify({revision:15,data:state()});
+c('loadCloud()');c("el('season-toggle').onclick();setPreviewMonth(7)");
+assert.equal(lookups,1);assert.equal(c('seasonActive'),true);
+assert.ok(Number(nodes.get('bloom-count').textContent)>0);
+c('setPreviewMonth(3)');assert.equal(lookups,1);
+c("openPlant(data.plants.at(-1).id);el('bloom-auto').onclick();el('plant-form').onsubmit({preventDefault(){}})");
+assert.equal(saved.plants.at(-1).bloomMonths,undefined);
+assert.equal(saved.scaleFtPerUnit,.2);
+console.log('PASS: shared scale, area calculation, measurement workflow, phone form visibility, quantity stepper, manual months, monthly rendering, cloud lookup and no month-change network calls.');
