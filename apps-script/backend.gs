@@ -73,3 +73,14 @@ function saveGarden(data, expectedRevision) {
     return {ok:true,revision};
   });
 }
+
+// The web UI uses JSON text for its transport, preserving nested arrays and
+// nulls exactly. Keep the existing functions for older deployed clients.
+function readGardenJson() {
+  return JSON.stringify(readGarden());
+}
+function saveGardenJson(json, expectedRevision) {
+  assertOwner_();
+  if (typeof json !== 'string' || json.length > 2000000) throw new Error('Invalid garden request.');
+  return JSON.stringify(saveGarden(JSON.parse(json), expectedRevision));
+}
