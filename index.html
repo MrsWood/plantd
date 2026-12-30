@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Plantd — Garden map</title>
 <link rel="stylesheet" href="styles.css">
 <script src="model.js" defer></script>
@@ -18,19 +18,40 @@
     <div class="controls">
       <button id="view" aria-pressed="true">Explore</button>
       <button id="add-plant" class="primary">+ Plant</button>
+      <button id="season-toggle" aria-pressed="false">Flowering</button>
       <button id="edit" aria-pressed="false">Edit layout</button>
-      <button id="undo" disabled>Undo</button>
-      <button id="map-label-toggle" aria-pressed="false">Show names</button>
+      <details id="map-options" class="map-options"><summary>Map options</summary>
+        <div class="map-option-menu"><button id="undo" disabled>Undo</button>
+        <button id="map-label-toggle" aria-pressed="false">Show names</button>
+        <button id="scale-toggle">Calibrate scale</button></div>
+      </details>
     </div>
+  </section>
+  <section id="season-panel" class="season-panel" hidden aria-label="Expected flowering">
+    <div class="month-control"><button id="month-prev" aria-label="Previous month">‹</button>
+      <select id="season-month" aria-label="Flowering month"><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select>
+      <button id="month-next" aria-label="Next month">›</button></div>
+    <div class="season-legend"><span><i class="season-dot blooming"></i><strong id="bloom-count">0</strong> expected</span><span><i class="season-dot dormant"></i><strong id="dormant-count">0</strong> outside season</span><span><i class="season-dot unknown"></i><strong id="unknown-count">0</strong> unknown</span></div>
+    <p id="season-status" role="status"></p>
+    <p class="season-note">Approximate northern-hemisphere flowering / reproductive season, not a forecast. Unknown plants remain visible.</p>
+  </section>
+  <section id="scale-panel" class="scale-panel" hidden>
+    <h2>Calibrate garden scale</h2>
+    <p>Enter the length of a known 20-foot distance in map units, or measure two points on the map. The calibration is saved with your garden.</p>
+    <div class="scale-entry"><label for="scale-units">Map units per 20 ft</label><input id="scale-units" type="number" min="0.02" max="200000" step="any" inputmode="decimal" placeholder="e.g. 100"><button id="scale-save" class="primary">Save scale</button><button id="scale-close">Close</button></div>
+    <div class="scale-entry"><button id="scale-measure">Measure two points</button><label for="scale-distance">Known distance (ft)</label><input id="scale-distance" type="number" min="0.01" max="100000" step="any" inputmode="decimal" value="20"></div>
+    <p id="scale-status" role="status"></p>
   </section>
   <div class="workspace">
     <section class="map-wrap" aria-label="Interactive garden map">
       <svg id="map" viewBox="0 0 900 660" aria-label="Garden plan" xmlns="http://www.w3.org/2000/svg"></svg>
       <div class="zoom" aria-label="Map zoom"><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button><button id="fit" aria-label="Fit map">Fit</button></div>
+      <div id="map-scale" class="map-scale" hidden><span id="map-scale-label"></span><div id="map-scale-line"></div></div>
       <div id="hint" class="hint">Drag the map to pan. Select a feature to view it.</div>
     </section>
     <aside class="panel">
       <section id="plant-panel">
+        <div id="plant-scrim" hidden aria-hidden="true"></div>
         <div id="plant-form-wrap" hidden>
           <h2 id="plant-form-title">New planting</h2>
           <form id="plant-form">
@@ -41,16 +62,16 @@
             <p id="catalogue-status" class="small" aria-live="polite"></p>
             <div id="catalogue-results" class="suggestions"></div>
             <div id="catalogue-season" class="catalogue-season small" hidden></div>
-            <div class="form-row"><div><label for="plant-category">Icon</label><select id="plant-category"></select></div><div><label for="plant-qty">Quantity</label><input id="plant-qty" type="number" min="1" max="10000" required value="1"></div></div>
-            <label for="plant-date">Planted (leave blank if unknown)</label><input id="plant-date" type="date">
+            <div class="form-row"><div><label for="plant-category">Icon</label><select id="plant-category"></select></div><div><label for="plant-qty">Quantity</label><div class="qty-stepper"><button id="qty-minus" type="button" aria-label="Decrease quantity">−</button><input id="plant-qty" type="number" min="1" max="10000" inputmode="numeric" required value="1"><button id="qty-plus" type="button" aria-label="Increase quantity">+</button></div></div></div>
             <p id="plant-location" class="small"></p>
-            <details id="plant-more"><summary>Variety, color &amp; notes</summary>
+            <details id="plant-more"><summary>Details: planting date, variety, color &amp; notes</summary>
+              <label for="plant-date">Planted (blank if unknown)</label><input id="plant-date" type="date">
               <label for="plant-variety">Variety</label><input id="plant-variety" maxlength="80" placeholder="Optional">
               <label for="plant-color">Flower color</label><select id="plant-color"><option value="">Default</option><option value="yellow">Yellow</option><option value="pink">Pink</option><option value="white">White</option><option value="purple">Purple</option><option value="red">Red</option><option value="orange">Orange</option><option value="blue">Blue</option></select>
               <label for="plant-notes">Notes</label><textarea id="plant-notes" maxlength="500" rows="2" placeholder="Optional"></textarea>
             </details>
-            <button type="submit" class="primary" id="save-plant">Save planting</button>
-            <button type="button" id="cancel-plant">Cancel</button>
+            <details id="bloom-override"><summary>Expected flowering months</summary><p id="bloom-form-status" class="small"></p><div id="bloom-month-buttons" class="bloom-month-buttons"></div><button type="button" id="bloom-auto">Use catalogue timing</button></details>
+            <div class="plant-form-actions"><button type="button" id="cancel-plant">Cancel</button><button type="submit" class="primary" id="save-plant">Save planting</button></div>
           </form>
           <div id="plant-edit-actions" class="feature-buttons" hidden>
             <button id="move-plant">Move on map</button><button id="duplicate-plant">Duplicate</button><button id="archive-plant">Archive</button>
@@ -80,8 +101,8 @@
         <div id="draw-actions" hidden><button id="finish">Finish outline</button><button id="cancel">Cancel</button></div>
       </div>
       <div class="legend"><span><i class="bed"></i> Planting bed</span><span><i class="raised"></i> Raised bed</span><span><i class="pot"></i> Container</span><span><i class="hard"></i> Hardscape</span></div>
-      <div class="data-tools"><button id="export">Export backup</button><button id="export-csv">Export plant list</button><label for="import" class="button">Restore backup</label><input type="file" id="import" accept=".json,application/json" hidden><button id="reset" class="subtle">Reset sample</button><button id="blank" class="subtle">Start blank</button><button id="sync" hidden>Reload saved garden</button><button id="retry" hidden>Retry save</button></div>
-      <p class="small" id="storage-note"></p>
+      <details id="data-menu"><summary>Garden data &amp; backups</summary><div class="data-tools"><button id="export">Export backup</button><button id="export-csv">Export plant list</button><label for="import" class="button">Restore backup</label><input type="file" id="import" accept=".json,application/json" hidden><button id="reset" class="subtle">Reset sample</button><button id="blank" class="subtle">Start blank</button><button id="sync" hidden>Reload saved garden</button><button id="retry" hidden>Retry save</button></div>
+      <p class="small" id="storage-note"></p></details>
     </aside>
   </div>
 </main>
