@@ -1,0 +1,929 @@
+{
+  "region": "Southeastern Wisconsin",
+  "sources": {
+    "veg": "https://waukesha.extension.wisc.edu/files/2025/03/Vegetable-Garden-Planting-Schedule.pdf",
+    "bulbs": "https://hort.extension.wisc.edu/planting-spring-bulbs/",
+    "bulbs2": "https://hort.extension.wisc.edu/plan-for-spring-flower-shows-now/",
+    "garlic": "https://hort.extension.wisc.edu/articles/garlic-allium-sativum/",
+    "trees": "https://hort.extension.wisc.edu/articles/tree-species-for-fall-planting/",
+    "daylily": "https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/daylilies"
+  },
+  "groups": [
+    {
+      "source": "veg",
+      "plants": [
+        [
+          "Broccoli",
+          "leaf",
+          ""
+        ],
+        [
+          "Cauliflower",
+          "leaf",
+          ""
+        ],
+        [
+          "Celery",
+          "leaf",
+          ""
+        ],
+        [
+          "Cabbage",
+          "leaf",
+          ""
+        ],
+        [
+          "Head lettuce",
+          "leaf",
+          ""
+        ],
+        [
+          "Eggplant",
+          "other",
+          "SOME"
+        ],
+        [
+          "Pepper",
+          "pepper",
+          "CAAN4"
+        ],
+        [
+          "Bell pepper",
+          "pepper",
+          "CAAN4"
+        ],
+        [
+          "Chili pepper",
+          "pepper",
+          "CAAN4"
+        ]
+      ],
+      "window": {
+        "action": "Start indoors",
+        "start_month": 3,
+        "end_month": 4,
+        "timing": "Late March to early April",
+        "kind": "window"
+      }
+    },
+    {
+      "source": "veg",
+      "plants": [
+        [
+          "Tomato",
+          "tomato",
+          "SOLY2"
+        ],
+        [
+          "Cherry tomato",
+          "tomato",
+          "SOLY2"
+        ],
+        [
+          "Roma tomato",
+          "tomato",
+          "SOLY2"
+        ]
+      ],
+      "window": {
+        "action": "Start indoors",
+        "start_month": 4,
+        "end_month": 4,
+        "timing": "Mid to late April",
+        "kind": "window"
+      }
+    },
+    {
+      "source": "veg",
+      "plants": [
+        [
+          "Beet",
+          "root",
+          "BEVU2"
+        ],
+        [
+          "Carrot",
+          "root",
+          "DACAS2"
+        ],
+        [
+          "Swiss chard",
+          "leaf",
+          "BEVUC"
+        ],
+        [
+          "Kohlrabi",
+          "leaf",
+          "BROLG2"
+        ],
+        [
+          "Leaf lettuce",
+          "leaf",
+          ""
+        ],
+        [
+          "Lettuce",
+          "leaf",
+          ""
+        ],
+        [
+          "Mustard greens",
+          "leaf",
+          ""
+        ],
+        [
+          "Onion sets",
+          "bulb",
+          ""
+        ],
+        [
+          "Parsnip",
+          "root",
+          ""
+        ],
+        [
+          "Garden pea",
+          "pea",
+          "PISA6"
+        ],
+        [
+          "Snap pea",
+          "pea",
+          "PISA6"
+        ],
+        [
+          "Snow pea",
+          "pea",
+          "PISA6"
+        ],
+        [
+          "Radish",
+          "root",
+          ""
+        ],
+        [
+          "Spinach",
+          "leaf",
+          "SPOL"
+        ],
+        [
+          "Turnip",
+          "root",
+          ""
+        ],
+        [
+          "Potato",
+          "root",
+          ""
+        ]
+      ],
+      "window": {
+        "action": "Plant outdoors",
+        "start_month": 4,
+        "end_month": 4,
+        "timing": "Late April",
+        "kind": "window"
+      }
+    },
+    {
+      "source": "veg",
+      "plants": [
+        [
+          "Cucumber",
+          "squash",
+          "CUSA4"
+        ],
+        [
+          "Melon",
+          "fruit",
+          "CUME"
+        ],
+        [
+          "Pumpkin",
+          "squash",
+          ""
+        ],
+        [
+          "Squash",
+          "squash",
+          ""
+        ],
+        [
+          "Summer squash",
+          "squash",
+          ""
+        ],
+        [
+          "Winter squash",
+          "squash",
+          ""
+        ],
+        [
+          "Zucchini",
+          "squash",
+          ""
+        ],
+        [
+          "Butternut squash",
+          "squash",
+          ""
+        ]
+      ],
+      "window": {
+        "action": "Start indoors",
+        "start_month": 5,
+        "end_month": 5,
+        "timing": "Early May",
+        "kind": "window"
+      }
+    },
+    {
+      "source": "veg",
+      "plants": [
+        [
+          "Broccoli",
+          "leaf",
+          ""
+        ],
+        [
+          "Cauliflower",
+          "leaf",
+          ""
+        ],
+        [
+          "Cabbage",
+          "leaf",
+          ""
+        ],
+        [
+          "Head lettuce",
+          "leaf",
+          ""
+        ],
+        [
+          "Onion",
+          "bulb",
+          ""
+        ]
+      ],
+      "window": {
+        "action": "Transplant",
+        "start_month": 5,
+        "end_month": 5,
+        "timing": "Early May",
+        "kind": "window"
+      }
+    },
+    {
+      "source": "veg",
+      "plants": [
+        [
+          "Bean",
+          "bean",
+          "PHVU"
+        ],
+        [
+          "Bush bean",
+          "bean",
+          "PHVU"
+        ],
+        [
+          "Pole bean",
+          "bean",
+          "PHVU"
+        ],
+        [
+          "Green bean",
+          "bean",
+          "PHVU"
+        ],
+        [
+          "Okra",
+          "other",
+          "ABES"
+        ],
+        [
+          "Pumpkin",
+          "squash",
+          ""
+        ],
+        [
+          "Sweet corn",
+          "other",
+          "ZEMA"
+        ],
+        [
+          "Corn",
+          "other",
+          "ZEMA"
+        ]
+      ],
+      "window": {
+        "action": "Direct sow",
+        "start_month": 5,
+        "end_month": 5,
+        "timing": "Mid-May, after frost risk when soil is warm",
+        "kind": "window"
+      }
+    },
+    {
+      "source": "veg",
+      "plants": [
+        [
+          "Brussels sprouts",
+          "leaf",
+          "BROLG"
+        ],
+        [
+          "Cucumber",
+          "squash",
+          "CUSA4"
+        ],
+        [
+          "Cabbage",
+          "leaf",
+          ""
+        ],
+        [
+          "Lima bean",
+          "bean",
+          ""
+        ],
+        [
+          "Summer squash",
+          "squash",
+          ""
+        ],
+        [
+          "Zucchini",
+          "squash",
+          ""
+        ],
+        [
+          "Watermelon",
+          "fruit",
+          "CILA3"
+        ]
+      ],
+      "window": {
+        "action": "Direct sow",
+        "start_month": 5,
+        "end_month": 6,
+        "timing": "Late May to early June",
+        "kind": "window"
+      }
+    },
+    {
+      "source": "veg",
+      "plants": [
+        [
+          "Celery",
+          "leaf",
+          ""
+        ],
+        [
+          "Eggplant",
+          "other",
+          "SOME"
+        ],
+        [
+          "Melon",
+          "fruit",
+          "CUME"
+        ],
+        [
+          "Pepper",
+          "pepper",
+          "CAAN4"
+        ],
+        [
+          "Bell pepper",
+          "pepper",
+          "CAAN4"
+        ],
+        [
+          "Chili pepper",
+          "pepper",
+          "CAAN4"
+        ],
+        [
+          "Pumpkin",
+          "squash",
+          ""
+        ],
+        [
+          "Tomato",
+          "tomato",
+          "SOLY2"
+        ],
+        [
+          "Cherry tomato",
+          "tomato",
+          "SOLY2"
+        ],
+        [
+          "Roma tomato",
+          "tomato",
+          "SOLY2"
+        ],
+        [
+          "Winter squash",
+          "squash",
+          ""
+        ],
+        [
+          "Butternut squash",
+          "squash",
+          ""
+        ]
+      ],
+      "window": {
+        "action": "Transplant",
+        "start_month": 5,
+        "end_month": 5,
+        "timing": "Late May, after frost risk",
+        "kind": "window"
+      }
+    },
+    {
+      "source": "veg",
+      "plants": [
+        [
+          "Beet",
+          "root",
+          "BEVU2"
+        ],
+        [
+          "Bush bean",
+          "bean",
+          "PHVU"
+        ],
+        [
+          "Carrot",
+          "root",
+          "DACAS2"
+        ],
+        [
+          "Chinese cabbage",
+          "leaf",
+          ""
+        ],
+        [
+          "Cucumber",
+          "squash",
+          "CUSA4"
+        ],
+        [
+          "Kohlrabi",
+          "leaf",
+          "BROLG2"
+        ],
+        [
+          "Garden pea",
+          "pea",
+          "PISA6"
+        ],
+        [
+          "Snap pea",
+          "pea",
+          "PISA6"
+        ],
+        [
+          "Snow pea",
+          "pea",
+          "PISA6"
+        ],
+        [
+          "Turnip",
+          "root",
+          ""
+        ]
+      ],
+      "window": {
+        "action": "Fall crop sowing deadline",
+        "start_month": 8,
+        "end_month": 8,
+        "timing": "By August 1",
+        "kind": "deadline"
+      }
+    },
+    {
+      "source": "veg",
+      "plants": [
+        [
+          "Broccoli",
+          "leaf",
+          ""
+        ],
+        [
+          "Chinese cabbage",
+          "leaf",
+          ""
+        ],
+        [
+          "Cauliflower",
+          "leaf",
+          ""
+        ],
+        [
+          "Cabbage",
+          "leaf",
+          ""
+        ],
+        [
+          "Collard greens",
+          "leaf",
+          ""
+        ],
+        [
+          "Kale",
+          "leaf",
+          ""
+        ],
+        [
+          "Onion",
+          "bulb",
+          ""
+        ]
+      ],
+      "window": {
+        "action": "Fall crop transplant deadline",
+        "start_month": 8,
+        "end_month": 8,
+        "timing": "By August 1",
+        "kind": "deadline"
+      }
+    },
+    {
+      "source": "veg",
+      "plants": [
+        [
+          "Swiss chard",
+          "leaf",
+          "BEVUC"
+        ],
+        [
+          "Leaf lettuce",
+          "leaf",
+          ""
+        ],
+        [
+          "Mustard greens",
+          "leaf",
+          ""
+        ],
+        [
+          "Spinach",
+          "leaf",
+          "SPOL"
+        ]
+      ],
+      "window": {
+        "action": "Fall crop sowing deadline",
+        "start_month": 9,
+        "end_month": 9,
+        "timing": "By September 1",
+        "kind": "deadline"
+      }
+    },
+    {
+      "source": "veg",
+      "plants": [
+        [
+          "Kohlrabi",
+          "leaf",
+          "BROLG2"
+        ],
+        [
+          "Onion sets",
+          "bulb",
+          ""
+        ]
+      ],
+      "window": {
+        "action": "Fall crop transplant deadline",
+        "start_month": 9,
+        "end_month": 9,
+        "timing": "By September 1",
+        "kind": "deadline"
+      }
+    },
+    {
+      "source": "veg",
+      "plants": [
+        [
+          "Radish",
+          "root",
+          ""
+        ]
+      ],
+      "window": {
+        "action": "Fall crop sowing deadline",
+        "start_month": 9,
+        "end_month": 9,
+        "timing": "By September 15",
+        "kind": "deadline"
+      }
+    },
+    {
+      "source": "bulbs",
+      "plants": [
+        [
+          "Daffodil",
+          "flower",
+          "NARCI"
+        ],
+        [
+          "Tulip",
+          "flower",
+          ""
+        ],
+        [
+          "Spring crocus",
+          "flower",
+          "CROCU"
+        ],
+        [
+          "Hyacinth",
+          "flower",
+          "HYOR"
+        ]
+      ],
+      "window": {
+        "action": "Plant bulbs",
+        "start_month": 9,
+        "end_month": 11,
+        "timing": "Fall; cool soil, before ground freezes",
+        "kind": "window"
+      },
+      "bloom": "Spring"
+    },
+    {
+      "source": "bulbs2",
+      "plants": [
+        [
+          "Snowdrop",
+          "flower",
+          "GALAN"
+        ]
+      ],
+      "window": {
+        "action": "Plant bulbs",
+        "start_month": 9,
+        "end_month": 11,
+        "timing": "Fall; before ground freezes",
+        "kind": "window"
+      },
+      "bloom": "Early spring"
+    },
+    {
+      "source": "garlic",
+      "plants": [
+        [
+          "Garlic",
+          "garlic",
+          "ALSA2"
+        ]
+      ],
+      "window": {
+        "action": "Plant cloves",
+        "start_month": 9,
+        "end_month": 11,
+        "timing": "Fall, around first killing frost",
+        "kind": "window"
+      }
+    },
+    {
+      "source": "trees",
+      "plants": [
+        [
+          "Apple",
+          "fruit",
+          ""
+        ],
+        [
+          "Elm",
+          "tree",
+          ""
+        ],
+        [
+          "Catalpa",
+          "tree",
+          ""
+        ],
+        [
+          "Horse chestnut",
+          "tree",
+          ""
+        ],
+        [
+          "Hackberry",
+          "tree",
+          ""
+        ],
+        [
+          "Linden",
+          "tree",
+          ""
+        ],
+        [
+          "Maple",
+          "tree",
+          ""
+        ],
+        [
+          "Crabapple",
+          "tree",
+          ""
+        ],
+        [
+          "Hawthorn",
+          "tree",
+          ""
+        ],
+        [
+          "Redbud",
+          "tree",
+          ""
+        ],
+        [
+          "Honey locust",
+          "tree",
+          ""
+        ],
+        [
+          "Sycamore",
+          "tree",
+          ""
+        ],
+        [
+          "Lilac",
+          "shrub",
+          ""
+        ],
+        [
+          "Forsythia",
+          "shrub",
+          "FORSY"
+        ],
+        [
+          "Witch hazel",
+          "shrub",
+          ""
+        ]
+      ],
+      "window": {
+        "action": "Plant outdoors",
+        "start_month": 9,
+        "end_month": 10,
+        "timing": "September to early October",
+        "kind": "window"
+      }
+    },
+    {
+      "source": "trees",
+      "plants": [
+        [
+          "Cherry",
+          "fruit",
+          ""
+        ],
+        [
+          "Plum",
+          "fruit",
+          ""
+        ],
+        [
+          "Oak",
+          "tree",
+          ""
+        ],
+        [
+          "Ginkgo",
+          "tree",
+          ""
+        ],
+        [
+          "Birch",
+          "tree",
+          ""
+        ],
+        [
+          "Beech",
+          "tree",
+          ""
+        ],
+        [
+          "Hawthorn",
+          "tree",
+          ""
+        ],
+        [
+          "Magnolia",
+          "tree",
+          "MAGNO"
+        ],
+        [
+          "Star magnolia",
+          "tree",
+          "MAST6"
+        ],
+        [
+          "Red maple",
+          "tree",
+          ""
+        ],
+        [
+          "Poplar",
+          "tree",
+          ""
+        ],
+        [
+          "Redbud",
+          "tree",
+          ""
+        ],
+        [
+          "Tulip tree",
+          "tree",
+          ""
+        ],
+        [
+          "Sweetgum",
+          "tree",
+          ""
+        ],
+        [
+          "Willow",
+          "tree",
+          ""
+        ],
+        [
+          "Hemlock",
+          "tree",
+          ""
+        ],
+        [
+          "Arborvitae",
+          "tree",
+          ""
+        ],
+        [
+          "Dogwood",
+          "shrub",
+          ""
+        ],
+        [
+          "Rhododendron",
+          "shrub",
+          ""
+        ],
+        [
+          "Azalea",
+          "shrub",
+          ""
+        ]
+      ],
+      "window": {
+        "action": "Plant outdoors",
+        "start_month": 3,
+        "end_month": 5,
+        "timing": "Spring, when soil is workable",
+        "kind": "window"
+      }
+    },
+    {
+      "source": "trees",
+      "plants": [
+        [
+          "Pine",
+          "tree",
+          ""
+        ],
+        [
+          "Spruce",
+          "tree",
+          ""
+        ]
+      ],
+      "window": {
+        "action": "Plant outdoors",
+        "start_month": 8,
+        "end_month": 9,
+        "timing": "Late summer to early fall; water to establish",
+        "kind": "window"
+      }
+    },
+    {
+      "source": "daylily",
+      "plants": [
+        [
+          "Daylily",
+          "flower",
+          "HEMER"
+        ]
+      ],
+      "bloom": "Summer (peak July to early August in Minnesota)"
+    }
+  ]
+}
