@@ -69,3 +69,26 @@ assert.equal(run('readGarden()').data.plants[0].catalogueId,'garden:garlic');
 assertThrows('saveGarden({...input,plants:[{...input.plants[0],catalogueId:"bad"}]},11)');
 console.log('PASS: catalogue tab availability, header, search ranking, aliases, tree lookup, owner guard, and linked planting round trip.');
 console.log('PASS: JSON transport, v1 migration, plant round trip, archive, stale revision, old client rejection, access, validation, deletion, lock release.');
+
+// Optional calibration and manual month overrides survive the existing v2 sheet format.
+ctx.input.scaleFtPerUnit=.2;ctx.input.plants[0].bloomMonths=[8,6,8];
+assert.deepEqual(run('saveGarden(input,11)'),{ok:true,revision:12});
+assert.equal(run('readGarden()').data.scaleFtPerUnit,.2);
+assert.deepEqual(run('readGarden()').data.plants[0].bloomMonths,[6,8]);
+assert.equal(sheet.rows[0][4],.2);
+assertThrows('saveGarden({...input,scaleFtPerUnit:0},12)');
+assertThrows('saveGarden({...input,plants:[{...input.plants[0],bloomMonths:[13]}]},12)');
+assert.deepEqual(run('floweringMonths("Early Spring; Late Summer; Winter")'),[1,2,3,8,12]);
+assert.deepEqual(run('floweringMonths("Summer (peak July to early August in Minnesota)")'),[6,7,8]);
+assert.deepEqual(run('floweringMonths("Indeterminate")'),[]);
+assert.deepEqual(run('floweringMonths("Spring; unknown")'),[]);
+cat.rows.push(['garden:daffodil','Daffodil','Narcissus','','','flower','','Spring','Extension','','','','','Extension']);
+cat.rows.push(['usda:TEST1','ambiguous','Test a','','','flower','','Summer','USDA','','','','','USDA']);
+cat.rows.push(['usda:TEST2','ambiguous','Test b','','','flower','','Winter','USDA','','','','','USDA']);
+const query=[{id:'a',name:'redwood',catalogueId:'usda:SESE3'},{id:'b',name:'Daffodil'},{id:'c',name:'ambiguous'},{id:'d',name:'Daff'},{id:'e',name:'Daffodil',catalogueId:'usda:BAD'}];ctx.query=JSON.stringify(query);
+const seasonal=run('JSON.parse(lookupFloweringJson(query))');
+assert.deepEqual(seasonal.results.map(r=>r.months),[[1,2,12],[3,4,5],[],[],[]]);
+assert.equal(seasonal.results[1].source,'Extension');
+active='other@example.invalid';assertThrows('lookupFloweringJson(query)');active='owner@example.invalid';
+assert.equal(run('readGarden()').revision,12);
+console.log('PASS: seasonal matching, ambiguity, exact catalogue IDs, unsupported timing, manual overrides, shared calibration and authorization.');
