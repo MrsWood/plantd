@@ -1,19 +1,19 @@
 # Architecture
 
-## Initial prototype
+Plantd uses dependency-free HTML/CSS/JavaScript and an SVG garden map with a continuous 900 × 660 coordinate space. Google Apps Script serves the private version; GitHub Pages can serve the same frontend as a fictional local-only demo.
 
-The browser loads index.html, styles.css and garden.js. There is no build process, dependency installation, third-party script or network API. The SVG map uses a continuous 900 × 660 coordinate space; no grid or map imagery is required. Geometry is represented by polygons and circles. Boundary handles modify polygon vertices. Zoom and pan change the SVG viewBox without changing feature positions.
+## Garden data
 
-The fictional sample is stored in source. Changes persist under a versioned localStorage key and can be exported/restored as JSON. These records are device-local, not synchronized. The local save functions are a provisional persistence implementation; extract a dedicated adapter when integrating shared records.
+The shared model.js validator normalizes schema version 1 (layout only) to version 2 (layout and plantings). Version 2 contains features and plants arrays. Geometry is polygons (including optional property boundary) or circles (pots). Plantings contain a type/category, name, optional variety/color/notes, quantity, optional planted date and archive date. A planting has a free absolute map position, or coordinates relative to the center of a planting bed, raised bed or pot. Moving a feature moves its anchored plantings; changing outline vertices compensates offsets to preserve map positions. Removing a feature detaches its plantings without moving them.
 
-## Planned live application
+Plantings render as category icons, count badges and proximity clusters; clicking a cluster displays its records. Groups are one position and quantity, not a row or area shape yet. The starter catalogue is bundled, with common names, selected scientific names/aliases, and suggestions from previous plantings; no web API or sourced seasonal database is integrated yet.
 
-Use the same front-end with an Apps Script web app authorized only for intended users. Store private layout, plantings, catalogue additions and history in Google Sheets/Drive. Implement server-side authorization, validation and conflict detection; acknowledge saved data only after successful persistence. Avoid billing-enabled APIs.
+## Private storage
 
-GitHub Pages may host the fictional demo. A private Apps Script deployment will be evaluated for mobile performance and access control. Use GitHub for versioning and reproducible deployments, not private garden data.
+The browser detects google.script.run and calls owner-scoped readGarden/saveGarden; the demo uses localStorage. Code.gs includes model.js, backend.gs and the embedded complete HTML. It retains the existing spreadsheet ID property. The Garden Layout sheet retains the existing v1 layout data on load; v2 metadata is [version, revision, featureCount, plantCount] followed by feature JSON rows then planting JSON rows. A single range write and script lock keep both arrays subject to one revision; the older layout-only editor rejects v2 data and the new backend rejects v1 saves. Old v1 backup files migrate on restore. Do not edit raw sheet rows; export a JSON backup or plant CSV from the interface.
 
-## Private layout adapter (initial implementation)
+Only the deploying Google account may access private operations. No secrets or real garden data belong in GitHub. Explicit reload retrieves another device's changes, and the client reports save errors/conflicts and retains pending data for export or retry; no live push or offline sync.
 
-The same HTML/CSS/JS detects the Apps Script bridge and uses owner-scoped readGarden/saveGarden functions instead of localStorage. The public demo still uses localStorage. The single generated apps-script/Code.gs embeds the HTML to simplify deployment. A script property supplies the spreadsheet ID; it never appears in source. A script lock serializes layout reads and writes, and a monotonically increasing revision prevents stale devices from replacing newer records. On save errors or conflicts the interface retains unsaved local state and offers export/reload/retry. The layout tab stores metadata and one JSON object per feature. No private values are committed.
+## Verification
 
-The deployed web app must be configured for the owner only, and server functions reject unidentified/mismatched Google accounts. Cross-device refresh is explicit, not live push. Backend logic has mock tests; real deployment and phone testing remain outstanding.
+Node tests exercise the shared validation, mock spreadsheet storage/authorization/revision handling including v1 migration, and a DOM-shim frontend flow. They do not substitute for live browser/iPhone QA. A local Chromium launcher was present but its executable was missing; actual viewport/gesture QA needs the deployed site.
