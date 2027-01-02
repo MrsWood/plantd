@@ -1,5 +1,5 @@
 // Shared browser / Apps Script validation and schema migration.
-const PLANTD_BUILD='2027.01.01-GROWTH.1';
+const PLANTD_BUILD='2027.01.01-DETAIL.1';
 const MAX_FEATURES=2000, MAX_PLANTS=5000;
 const FEATURE_TYPES=['bed','raised','pot','deck','house','path','boundary'];
 const PLANT_CATEGORIES=['flower','bulb','garlic','tomato','pepper','leaf','root','pea','bean','squash','herb','berry','fruit','tree','shrub','grass','other'];

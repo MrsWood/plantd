@@ -23,7 +23,11 @@ if(!cloud){try{const saved=JSON.parse(localStorage.getItem(KEY));if(valid(saved)
 let showLabels=false;try{showLabels=localStorage.getItem(LABEL_KEY)==='true';}catch{}
 let sceneActive=false,sceneModel=null,sceneDrag=null,seasonPlayTimer=null;
 const scenePointers=new Map();
-const sceneCamera={yaw:-.55,pitch:.75,zoom:1,panX:0,panY:0};
+const sceneCamera={yaw:-.55,pitch:.75,zoom:1,focusX:450,focusY:330,focusZ:null,labels:'smart',selectedId:null};
+let scenePlantScale=2,scenePanning=false,sceneExpanded=false,sceneHits=[],sceneFocusKey='',sceneTap=null;
+const SCENE_PREFS='plantd.preferences.scene.v1';
+try{const prefs=JSON.parse(localStorage.getItem(SCENE_PREFS));if([1,2,3].includes(prefs?.plantScale))scenePlantScale=prefs.plantScale;if(['smart','all','off'].includes(prefs?.labels))sceneCamera.labels=prefs.labels;}catch{}
+function rememberScenePreferences(){try{localStorage.setItem(SCENE_PREFS,JSON.stringify({plantScale:scenePlantScale,labels:sceneCamera.labels}));}catch{}}
 let seasonActive=false,previewMonth=new Date().getMonth()+1,bloomCache=new Map(),bloomRequest=0,bloomMessage='',measurePoints=[];
 const monthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 el('season-month').value=String(previewMonth);
@@ -239,43 +243,100 @@ el('scene-toggle').onclick=()=>{
   if(!seasonActive){setMode('view');seasonActive=true;sceneActive=true;el('plant-filter').value='active';refreshBloom();}
   else{sceneActive=true;draft=null;selected=null;nearby=null;render();}
 };
+const canvas3d=el('scene-canvas');
+function sceneDimensions(){return [Math.max(1,canvas3d.clientWidth),Math.max(1,canvas3d.clientHeight)];}
+function sceneProjection(){return Plantd3D.projector(...sceneDimensions(),sceneCamera,sceneModel?.fitHeight??0);}
+function canvasPoint(clientX,clientY){const r=canvas3d.getBoundingClientRect?.()||{left:0,top:0};return {x:clientX-r.left,y:clientY-r.top};}
 function paintScene(){
   if(!sceneActive||!sceneModel)return;
-  const ok=Plantd3D.paint(el('scene-canvas'),sceneModel,sceneCamera);
-  const scale=sceneModel.calibrated?'Calibrated ground scale':'Estimated ground scale — calibrate in Map options';
-  el('scene-note').textContent=ok?(monthNames[previewMonth-1]+' · '+scale+' · Drag to orbit; pinch to zoom; sizes and foliage are illustrative.'+(sceneModel.shown<sceneModel.total?' Showing '+sceneModel.shown+' of '+sceneModel.total+' records.':'')):'3D canvas unavailable in this browser. Return to Flowering to view the 2D map.';
+  sceneHits=[];
+  const ok=Plantd3D.paint(canvas3d,sceneModel,sceneCamera,sceneHits);
+  const scale=sceneModel.calibrated?'Calibrated ground':'Estimated ground scale';
+  el('scene-zoom-level').value=String(sceneCamera.zoom);el('scene-zoom-readout').textContent=Number(sceneCamera.zoom.toFixed(1))+'×';
+  el('scene-month-display').value=String(previewMonth);
+  const count=sceneHits.filter(h=>h.rect).length;
+  el('scene-tag-count').textContent=sceneCamera.labels==='off'?'Labels off':count+' labels'+(sceneCamera.labels==='smart'&&count<sceneHits.length?' · zoom for more':'');
+  el('scene-note').textContent=ok?(scale+' · '+(scenePlantScale===1?'True plant scale':'Plants enlarged for clarity')+' · '+(scenePanning?'Drag to pan':'Drag to orbit')+' · Tap a tag to open plant'+(sceneModel.shown<sceneModel.total?' · Showing '+sceneModel.shown+' of '+sceneModel.total:'')+'.'):'3D canvas unavailable. Return to the 2D map.';
+}
+function setSceneExpanded(value){
+  sceneExpanded=!!value&&sceneActive;el('scene-wrap').classList.toggle('expanded',sceneExpanded);document.body?.classList.toggle('scene-expanded',sceneExpanded);
+  el('scene-expand').setAttribute('aria-pressed',String(sceneExpanded));el('scene-expand').textContent=sceneExpanded?'✕':'⛶';el('scene-expand').setAttribute('aria-label',sceneExpanded?'Exit expanded view':'Expand 3D view');
+  if(sceneActive){paintScene();if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>paintScene());}
 }
 function renderScene(){
-  el('scene-wrap').hidden=!sceneActive;map.style.visibility=sceneActive?'hidden':'';
+  el('scene-wrap').hidden=!sceneActive;map.style.visibility=sceneActive?'hidden':'';el('scene-wrap').parentElement?.classList.toggle('scene-mode',sceneActive);
   el('map-zoom').hidden=sceneActive;el('hint').hidden=sceneActive;
-  if(sceneActive){el('map-scale').hidden=true;sceneModel=Plantd3D.makeScene(data,listPlants(),plantPosition,bloomInfo,previewMonth);paintScene();}
+  if(!sceneActive){if(sceneExpanded)setSceneExpanded(false);sceneTap=null;return;}
+  el('map-scale').hidden=true;sceneModel=Plantd3D.makeScene(data,listPlants(),plantPosition,bloomInfo,previewMonth,{plantScale:scenePlantScale});
+  const tags=sceneModel.tags,signature=JSON.stringify(tags.map(t=>[t.id,t.name,t.quantity,t.location,t.variety]));
+  if(signature!==sceneFocusKey){
+    sceneFocusKey=signature;
+    const select=el('scene-focus');select.replaceChildren();const empty=document.createElement('option');empty.value='';empty.textContent='Find plant…';select.append(empty);
+    for(const t of [...tags].sort((a,b)=>a.name.localeCompare(b.name))){const opt=document.createElement('option');opt.value=t.id;opt.textContent=t.name+(t.variety?' · '+t.variety:'')+(t.quantity>1?' ×'+t.quantity:'')+' — '+t.location;select.append(opt);}
+    if(!tags.some(t=>t.id===sceneCamera.selectedId))sceneCamera.selectedId=null;
+  }
+  el('scene-focus').value=sceneCamera.selectedId||'';paintScene();
 }
-function adjustCamera(dyaw,dpitch,factor){sceneCamera.yaw+=dyaw;sceneCamera.pitch=Math.max(.24,Math.min(1.48,sceneCamera.pitch+dpitch));sceneCamera.zoom=Math.max(.5,Math.min(4,sceneCamera.zoom*factor));paintScene();}
-el('scene-left').onclick=()=>adjustCamera(-Math.PI/12,0,1);el('scene-right').onclick=()=>adjustCamera(Math.PI/12,0,1);
-el('scene-high').onclick=()=>adjustCamera(0,.15,1);el('scene-low').onclick=()=>adjustCamera(0,-.15,1);
-el('scene-in').onclick=()=>adjustCamera(0,0,1.25);el('scene-out').onclick=()=>adjustCamera(0,0,.8);
-el('scene-fit').onclick=()=>{Object.assign(sceneCamera,{yaw:-.55,pitch:.75,zoom:1,panX:0,panY:0});paintScene();};
-const canvas3d=el('scene-canvas');
-function panScene(dx,dy){
-  sceneCamera.panX=Math.max(-2,Math.min(2,sceneCamera.panX+dx/Math.max(1,canvas3d.clientWidth)));
-  sceneCamera.panY=Math.max(-2,Math.min(2,sceneCamera.panY+dy/Math.max(1,canvas3d.clientHeight)));
+function focusOffset(dx,dy){
+  // Keep the previously projected world point under the moving finger or cursor.
+  const projection=sceneProjection(),[w,h]=sceneDimensions(),a=projection.unproject(w*.5,h*.53),b=projection.unproject(w*.5+dx,h*.53+dy);
+  sceneCamera.focusX-=b[0]-a[0];sceneCamera.focusY-=b[1]-a[1];
 }
+function zoomScene(factor,point=null,previousPoint=point){
+  const before=sceneProjection(),[w,h]=sceneDimensions(),p=point||{x:w*.5,y:h*.53},old=previousPoint||p;
+  const a=before.unproject(old.x,old.y,sceneCamera.focusZ??0);
+  sceneCamera.zoom=Math.max(.6,Math.min(25,sceneCamera.zoom*factor));
+  const b=sceneProjection().unproject(p.x,p.y,sceneCamera.focusZ??0);
+  sceneCamera.focusX+=a[0]-b[0];sceneCamera.focusY+=a[1]-b[1];
+}
+function adjustCamera(dyaw,dpitch,factor=1){sceneCamera.yaw+=dyaw;sceneCamera.pitch=Math.max(.24,Math.min(1.48,sceneCamera.pitch+dpitch));if(factor!==1)zoomScene(factor);paintScene();}
+el('scene-left').onclick=()=>adjustCamera(-Math.PI/12,0);el('scene-right').onclick=()=>adjustCamera(Math.PI/12,0);
+el('scene-high').onclick=()=>adjustCamera(0,.15);el('scene-low').onclick=()=>adjustCamera(0,-.15);
+el('scene-in').onclick=()=>adjustCamera(0,0,1.35);el('scene-out').onclick=()=>adjustCamera(0,0,1/1.35);
+el('scene-fit').onclick=()=>{Object.assign(sceneCamera,{yaw:-.55,pitch:.75,zoom:1,focusX:450,focusY:330,focusZ:null,selectedId:null});el('scene-focus').value='';paintScene();};
+el('scene-pan').onclick=()=>{scenePanning=!scenePanning;el('scene-pan').setAttribute('aria-pressed',String(scenePanning));canvas3d.style.cursor=scenePanning?'move':'grab';paintScene();};
+el('scene-expand').onclick=()=>setSceneExpanded(!sceneExpanded);
+document.addEventListener?.('keydown',e=>{if(e.key==='Escape'&&sceneExpanded)setSceneExpanded(false);});
+el('scene-label-mode').value=sceneCamera.labels;el('scene-label-mode').onchange=e=>{sceneCamera.labels=e.target.value;rememberScenePreferences();paintScene();};
+el('scene-plant-scale').value=String(scenePlantScale);el('scene-plant-scale').onchange=e=>{scenePlantScale=Number(e.target.value);rememberScenePreferences();renderScene();};
+el('scene-zoom-level').oninput=e=>{zoomScene(Number(e.target.value)/sceneCamera.zoom);paintScene();};
+el('scene-prev-month').onclick=()=>setPreviewMonth(previewMonth-1);
+el('scene-next-month').onclick=()=>setPreviewMonth(previewMonth+1);
+el('scene-month-display').onchange=e=>setPreviewMonth(Number(e.target.value));
+function focusScenePlant(id){
+  const tag=sceneModel?.tags.find(t=>t.id===id);if(!tag){sceneCamera.selectedId=null;paintScene();return;}
+  sceneCamera.selectedId=id;sceneCamera.focusX=tag.point[0];sceneCamera.focusY=tag.point[1];sceneCamera.focusZ=(tag.point[2]+tag.ground[2])/2;
+  sceneCamera.zoom=Math.max(2.5,Math.min(25,1150/Math.max(45,tag.height*5)));paintScene();
+}
+el('scene-focus').onchange=e=>focusScenePlant(e.target.value);
 function scenePair(){const [a,b]=scenePointers.values();return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};}
 canvas3d.addEventListener('pointerdown',e=>{
   if(!sceneActive||e.button!==0||scenePointers.size>=2)return;
-  scenePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  sceneDrag=scenePointers.size===2?scenePair():{x:e.clientX,y:e.clientY};
+  const p=canvasPoint(e.clientX,e.clientY);scenePointers.set(e.pointerId,p);
+  sceneDrag=scenePointers.size===2?scenePair():p;
+  sceneTap=scenePointers.size===1?{id:e.pointerId,x:p.x,y:p.y}:null;
   canvas3d.setPointerCapture(e.pointerId);
 });
 canvas3d.addEventListener('pointermove',e=>{
   if(!sceneDrag||!scenePointers.has(e.pointerId))return;
-  scenePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(scenePointers.size===2){const now=scenePair();panScene(now.x-sceneDrag.x,now.y-sceneDrag.y);adjustCamera(0,0,now.d/sceneDrag.d);sceneDrag=now;return;}
-  const dx=e.clientX-sceneDrag.x,dy=e.clientY-sceneDrag.y;sceneDrag={x:e.clientX,y:e.clientY};
-  if(e.shiftKey){panScene(dx,dy);paintScene();}else adjustCamera(dx*.008,-dy*.006,1);
+  const p=canvasPoint(e.clientX,e.clientY);scenePointers.set(e.pointerId,p);
+  if(sceneTap&&Math.hypot(p.x-sceneTap.x,p.y-sceneTap.y)>6)sceneTap=null;
+  if(scenePointers.size===2){const now=scenePair();zoomScene(now.d/sceneDrag.d,now,sceneDrag);sceneDrag=now;paintScene();return;}
+  if(sceneTap)return; // Tiny movements are taps, not accidental orbit.
+  const dx=p.x-sceneDrag.x,dy=p.y-sceneDrag.y;sceneDrag=p;
+  if(scenePanning||e.shiftKey){focusOffset(dx,dy);paintScene();}else adjustCamera(dx*.008,-dy*.006);
 });
-for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas3d.addEventListener(type,e=>{if(!scenePointers.delete(e.pointerId))return;sceneDrag=scenePointers.size===1?[...scenePointers.values()][0]:null;});
-canvas3d.addEventListener('wheel',e=>{e.preventDefault();adjustCamera(0,0,e.deltaY<0?1.12:.89);},{passive:false});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas3d.addEventListener(type,e=>{
+  if(!scenePointers.delete(e.pointerId))return;
+  if(type==='pointerup'&&sceneTap?.id===e.pointerId&&scenePointers.size===0){
+    const p=canvasPoint(e.clientX,e.clientY);
+    if(Math.hypot(p.x-sceneTap.x,p.y-sceneTap.y)<=6){
+      const id=Plantd3D.hitTest(sceneHits,p.x,p.y);if(id){sceneCamera.selectedId=id;if(sceneExpanded)setSceneExpanded(false);openPlant(id,true);}
+    }
+  }
+  sceneTap=null;sceneDrag=scenePointers.size===1?[...scenePointers.values()][0]:null;
+});
+canvas3d.addEventListener('wheel',e=>{e.preventDefault();zoomScene(e.deltaY<0?1.22:1/1.22,canvasPoint(e.clientX,e.clientY));paintScene();},{passive:false});
 
 
 // Select a tiny container without inflating its physical footprint.

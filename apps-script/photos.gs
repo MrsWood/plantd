@@ -1,7 +1,7 @@
 // Private photos. No publicly shared files, no garden JSON changes, and
 // no client-controlled Drive folder IDs. One folder per saved planting ID.
 const PHOTO_FOLDER_PROPERTY='PLANTD_PHOTO_FOLDER_ID';
-const PHOTO_LIMIT=30, PHOTO_MAX_BYTES=800000;
+const PHOTO_LIMIT=30, PHOTO_MAX_BYTES=800000, PHOTO_UPLOAD_MAX_BYTES=300000; // Legacy photos remain readable.
 function authorizePlantdPhotos(){
   assertOwner_();
   // Run once from the bound editor to grant the new Drive scope.
@@ -41,9 +41,9 @@ function listPlantPhotosJson(plantId){
 }
 function uploadPlantPhotoJson(plantId,base64){
   assertOwner_();
-  if(typeof base64!=='string'||base64.length>Math.ceil(PHOTO_MAX_BYTES/3)*4||!base64||!/^[A-Za-z0-9+/]+={0,2}$/.test(base64))throw Error('Invalid photo size or format.');
+  if(typeof base64!=='string'||base64.length>Math.ceil(PHOTO_UPLOAD_MAX_BYTES/3)*4||!base64||!/^[A-Za-z0-9+/]+={0,2}$/.test(base64))throw Error('Invalid photo size or format.');
   const bytes=Utilities.base64Decode(base64);
-  if(bytes.length<4||bytes.length>PHOTO_MAX_BYTES||(bytes[0]&255)!==255||(bytes[1]&255)!==216||(bytes[bytes.length-2]&255)!==255||(bytes[bytes.length-1]&255)!==217)throw Error('Only compressed JPEG photos are supported.');
+  if(bytes.length<4||bytes.length>PHOTO_UPLOAD_MAX_BYTES||(bytes[0]&255)!==255||(bytes[1]&255)!==216||(bytes[bytes.length-2]&255)!==255||(bytes[bytes.length-1]&255)!==217)throw Error('Only compressed JPEG photos are supported.');
   return withLock_(()=>{
     savedPhotoPlant_(plantId);const folder=photoFolder_(plantId,true);
     if(photoFiles_(folder).length>=PHOTO_LIMIT)throw Error('Maximum 30 photos per planting.');

@@ -154,3 +154,14 @@ assert.equal(run('JSON.parse(listPlantPhotosJson("plant1")).photos.length'),30);
 assert.equal(run('readGarden().revision'),14);
 assert(!locked);assert.equal(rootCreated,1);
 console.log('PASS: Drive photos lazy folder creation, upload, list, read, trash, per-plant and owner access, format/limits, optional growth method and no garden revision mutation.');
+
+// A stricter upload cap must never hide photos stored by the old version.
+const legacyBytes=Buffer.alloc(500000,42);legacyBytes[0]=255;legacyBytes[1]=216;legacyBytes[2]=255;legacyBytes[legacyBytes.length-2]=255;legacyBytes[legacyBytes.length-1]=217;
+ctx.legacyBase64=legacyBytes.toString('base64');
+assertThrows('uploadPlantPhotoJson("plant2",legacyBase64)');
+const root=allFolders.get(props.get('PLANTD_PHOTO_FOLDER_ID')),legacyFolder=root.createFolder('plant-plant2');
+const legacy=legacyFolder.createFile({bytes:Array.from(legacyBytes),mime:'image/jpeg',name:'plantd-legacy.jpg'});ctx.legacyId=legacy.getId();
+assert.equal(run('JSON.parse(listPlantPhotosJson("plant2")).photos[0].bytes'),500000);
+assert.equal(run('JSON.parse(readPlantPhotoJson("plant2",legacyId)).base64'),ctx.legacyBase64);
+assert.equal(run('readGarden().revision'),14);
+console.log('PASS: 300 KB upload ceiling and existing 800 KB photos remain accessible.');

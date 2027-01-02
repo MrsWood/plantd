@@ -40,4 +40,6 @@ The public demo is fictional and browser-local. The private layout is never comm
 - [x] Read-only rotatable 3D seasonal preview from existing geometry, schematic plant forms and approximate dimensions; verified with a synthetic scene and logic tests.
 - [x] Built-in estimates for 76 common garden types, month calendar and year playback.
 - [x] Build number and owner-only version check/fresh-copy link.
+- [x] 25× focal zoom, pan/orbit, plant focus/search, expandable view, direct month selector, adjustable visual magnification and smart/all/off plant tags; inspected synthetic overview and close-up.
+- [x] Stronger adaptive photo compression (300 KB max, 200 KB target) with legacy read compatibility and size feedback.
 - [ ] Validate the 3D controls and visual proportions on the owner’s live iPhone/laptop.

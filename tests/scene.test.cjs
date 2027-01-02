@@ -40,3 +40,25 @@ ctx.canvas={clientWidth:390,clientHeight:320,getContext:()=>context};
 assert.equal(run("Plantd3D.paint(canvas,may,{yaw:-.55,pitch:.75,zoom:1})"),true);
 assert.ok(calls.fill>10&&calls.ellipse>5);
 console.log('PASS:',run('COMMON_BLOOM.count'),'common flowering profiles, seasonal projection, calibrated dimensions, archive exclusion, renderer draw calls and no persistent mutation.');
+
+// Every active planting has a tag, even when dormant; boosting geometry never
+// changes the saved dimensions or the true-scale fit calculation.
+run(`const boosted=Plantd3D.makeScene(fixture,fixture.plants,position,bloom,5,{plantScale:2}),dormantBoost=Plantd3D.makeScene(fixture,fixture.plants,position,bloom,1,{plantScale:3});`);
+assert.equal(run('boosted.tags.length'),3);
+assert.equal(run("boosted.tags.find(t=>t.id==='peony').height"),20);
+assert.equal(run('boosted.fitHeight'),run('may.fitHeight'));
+assert.equal(run('dormantBoost.tags.length'),3);
+assert.equal(run('JSON.stringify(fixture)'),run('before'));
+run(`const cam={yaw:.4,pitch:.75,zoom:25,focusX:120,focusY:125,focusZ:12,labels:'all'},projection=Plantd3D.projector(390,500,cam,boosted.fitHeight),point=projection.project([123,129,5]),inverted=projection.unproject(point.x,point.y,5);`);
+assert.ok(Math.abs(run('inverted[0]')-123)<1e-7);
+assert.ok(Math.abs(run('inverted[1]')-129)<1e-7);
+const hitList=run("Plantd3D.layoutTags(boosted.tags,projection.project,390,500,cam,s=>s.length*7)");
+assert(hitList.some(h=>h.id==='peony'&&h.rect));
+const ht=hitList.find(h=>h.id==='peony');ctx.ht=ht;
+assert.equal(run("Plantd3D.hitTest([ht],ht.rect.x+2,ht.rect.y+2)"),'peony');
+run(`const crowded=Array.from({length:30},(_,i)=>({id:'tag'+i,name:'Long planting name '+i,quantity:1,point:[100,100,0],color:'#58885f'}));const smart=Plantd3D.layoutTags(crowded,()=>({x:100,y:100,depth:0}),320,250,{labels:'smart'},s=>s.length*7),all=Plantd3D.layoutTags(crowded,()=>({x:100,y:100,depth:0}),320,250,{labels:'all'},s=>s.length*7),off=Plantd3D.layoutTags(crowded,()=>({x:100,y:100,depth:0}),320,250,{labels:'off'},s=>s.length*7);`);
+assert.equal(run('smart.length'),30);
+assert.ok(run('smart.filter(h=>h.rect).length')<30);
+assert.equal(run('all.filter(h=>h.rect).length'),30);
+assert.equal(run('off.filter(h=>h.rect).length'),0);
+console.log('PASS: true-scale fit, visual boost, tags for dormant plants, 25× reversible projection, tap hit testing and declutter modes.');
