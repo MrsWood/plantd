@@ -1,5 +1,5 @@
 // Shared browser / Apps Script validation and schema migration.
-const PLANTD_BUILD='2026.12.30-3D.1';
+const PLANTD_BUILD='2027.01.01-GROWTH.1';
 const MAX_FEATURES=2000, MAX_PLANTS=5000;
 const FEATURE_TYPES=['bed','raised','pot','deck','house','path','boundary'];
 const PLANT_CATEGORIES=['flower','bulb','garlic','tomato','pepper','leaf','root','pea','bean','squash','herb','berry','fruit','tree','shrub','grass','other'];
@@ -55,6 +55,10 @@ function normalizeGarden(data){
     const out={id:p.id,name:p.name.trim(),category:p.category,variety:p.variety.trim(),notes:p.notes.trim(),color:p.color,quantity:p.quantity,
       planted:p.planted,archived:p.archived,featureId:p.featureId,x:p.x,y:p.y};
     // A reference is optional; existing garden backups remain valid.
+    if(p.startType!==undefined){
+      if(!['seed','transplant','bulb','established'].includes(p.startType))throw Error('Invalid planting method.');
+      out.startType=p.startType;
+    }
     if(p.catalogueId!==undefined){
       if(!str(p.catalogueId,100,true)||!/^(usda|garden):[A-Za-z0-9_-]+$/.test(p.catalogueId)||!str(p.scientificName,220))throw Error('Invalid plant catalogue reference.');
       out.catalogueId=p.catalogueId;out.scientificName=p.scientificName;

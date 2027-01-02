@@ -18,6 +18,7 @@ const el=id=>document.getElementById(id), map=el('map'), clone=x=>JSON.parse(JSO
 function valid(d){try{normalizeGarden(d);return true;}catch{return false;}}
 const cloud = typeof google !== 'undefined' && !!google.script?.run;
 let data=cloud?{version:2,features:[],plants:[]}:sample(), cloudReady=!cloud, revision=0, pending=null, saving=false, blocked=false, conflict=false;
+const photoJournal=PlantdPhotos.journal({el,cloud,canUpload:()=>cloudReady&&!saving&&!pending&&!blocked});
 if(!cloud){try{const saved=JSON.parse(localStorage.getItem(KEY));if(valid(saved))data=normalizeGarden(saved);}catch{}}
 let showLabels=false;try{showLabels=localStorage.getItem(LABEL_KEY)==='true';}catch{}
 let sceneActive=false,sceneModel=null,sceneDrag=null,seasonPlayTimer=null;
@@ -79,6 +80,7 @@ function loadErrorMessage(error){
   return 'The Google Sheets request failed. Check the script execution log.';
 }
 function setCloudControls(){
+  photoJournal.controls();
   el('sync').hidden=!cloud;
   el('retry').hidden=!(cloud&&cloudReady&&blocked&&!conflict);
   if(blocked)el('data-menu').open=true;
@@ -510,6 +512,7 @@ function renderMarkers(){
 function updatePlantPanel(){
   const formVisible=!!draft&&mode==='view';
   el('plant-form-wrap').hidden=!formVisible;el('plant-scrim').hidden=!formVisible;
+  if(!formVisible)photoJournal.setPlant(null);
   el('plant-panel').hidden=mode==='edit';
   el('selection').hidden=(mode==='view'&&!selected)||mode==='place'||mode==='move';
   el('add-plant').textContent=mode==='place'||mode==='move'?'Cancel placement':'+ Plant';
@@ -521,7 +524,8 @@ function updatePlantPanel(){
     const button=document.createElement('button');button.type='button';if(draft?.id===p.id)button.setAttribute('aria-pressed','true');
     const icon=document.createElement('span');icon.className='list-icon';icon.textContent=icons[p.category][0];
     const body=document.createElement('span');body.textContent=p.name+(p.variety?' · '+p.variety:'')+(p.quantity>1?' × '+p.quantity:'');
-    const small=document.createElement('small');small.textContent=locationName(p)+(p.archived?' · Archived '+p.archived:p.planted?' · '+p.planted:'')+(seasonActive?' · '+({'expected':'Expected flowering','outside-season':'Outside expected season','unknown-season':'Timing unknown'}[seasonState(p)]):'');body.append(small);
+    const growth=PlantdGrowth.info(p,today());
+    const small=document.createElement('small');small.textContent=locationName(p)+' · '+growth.age+' · '+growth.stage+(seasonActive?' · '+({'expected':'Expected flowering','outside-season':'Outside expected season','unknown-season':'Timing unknown'}[seasonState(p)]):'');body.append(small);
     button.append(icon,body);button.onclick=()=>openPlant(p.id,true);list.append(button);
   }
 }
@@ -555,13 +559,23 @@ function resetCatalogueUI(){
   el('catalogue-search').hidden=!cloud;el('catalogue-search').disabled=!cloudReady||el('plant-name').value.trim().length<2;
   el('catalogue-season').hidden=!draft?.catalogueId;el('catalogue-season').textContent=draft?.catalogueId?(draft.scientificName||'Catalogue plant')+' · Linked catalogue record':'';
 }
+function renderGrowthForm(){
+  if(!draft)return;
+  const info=PlantdGrowth.info({...draft,name:el('plant-name').value,category:el('plant-category').value,planted:el('plant-date').value,startType:el('plant-start').value||undefined},today());
+  el('growth-age').textContent=info.age;el('growth-stage').textContent=info.stage;el('growth-detail').textContent=info.detail;
+  const bar=el('growth-progress');bar.hidden=typeof info.progress!=='number';bar.value=info.progress??0;
+  const link=el('growth-source');link.hidden=!info.source;if(info.source)link.href=info.source;
+}
+for(const id of ['plant-date','plant-start','plant-category'])el(id).onchange=renderGrowthForm;
 function fillForm(){
   const existing=data.plants.some(p=>p.id===draft.id);
   el('plant-form-title').textContent=existing?'Edit planting':'New planting';
   for(const [id,key] of [['name','name'],['category','category'],['qty','quantity'],['date','planted'],['variety','variety'],['color','color'],['notes','notes']])el('plant-'+id).value=draft[key];
   el('plant-location').textContent='Location: '+locationName(draft);
+  el('plant-start').value=draft.startType||'';renderGrowthForm();
+  el('photo-panel').hidden=false;photoJournal.setPlant(existing?draft.id:null);
   el('plant-height').value=String(draft.heightFt??'');el('plant-spread').value=String(draft.spreadFt??'');
-  el('plant-more').open=!!(draft.variety||draft.color||draft.notes||draft.planted!==today()||draft.heightFt||draft.spreadFt);
+  el('plant-more').open=!!(draft.variety||draft.color||draft.notes||draft.planted!==today()||draft.heightFt||draft.spreadFt||draft.startType);
   el('bloom-override').open=!!draft.bloomMonths?.length;renderBloomForm();
   el('plant-edit-actions').hidden=!existing;
   el('archive-plant').textContent=draft.archived?'Restore to growing':'Archive';
@@ -589,6 +603,7 @@ function currentPlant(){
   const out={...draft,name:el('plant-name').value.trim(),category:el('plant-category').value,quantity:Number(el('plant-qty').value),planted:el('plant-date').value,
     variety:el('plant-variety').value.trim(),color:el('plant-color').value,notes:el('plant-notes').value.trim()};
   for(const [id,field] of [['plant-height','heightFt'],['plant-spread','spreadFt']]){const raw=String(el(id).value).trim();if(raw==='')delete out[field];else out[field]=Number(raw);}
+  if(el('plant-start').value)out.startType=el('plant-start').value;else delete out.startType;
   return out;
 }
 function chooseSuggestions(){
@@ -611,6 +626,7 @@ function selectCataloguePlant(c){
   if(c.catalogueId){draft.catalogueId=c.catalogueId;draft.scientificName=c.scientificName||'';}
   el('suggestions').replaceChildren();resetCatalogueUI();
   if(c.bloom)bloomCache.set(bloomKey({...draft,name:el('plant-name').value}),{months:floweringMonths(c.bloom),period:c.bloom,source:c.bloomSource||''});renderBloomForm();
+  renderGrowthForm();
   if(c.catalogueId){
     const lines=[c.scientificName||'Linked catalogue record'];
     if(c.bloom)lines.push('Flowering / reproductive period: '+c.bloom);
@@ -625,7 +641,7 @@ function selectCataloguePlant(c){
 }
 el('plant-name').oninput=()=>{
   if(draft){delete draft.catalogueId;delete draft.scientificName;delete draft.bloomMonths;renderBloomForm();}
-  resetCatalogueUI();chooseSuggestions();
+  resetCatalogueUI();chooseSuggestions();renderGrowthForm();
 };
 el('catalogue-search').onclick=()=>{
   const query=el('plant-name').value.trim();
@@ -668,11 +684,15 @@ el('archive-plant').onclick=()=>{if(!draft||!el('plant-form').reportValidity())r
 // Quote every field and prevent spreadsheet formula interpretation in exports.
 function csvCell(v){let s=String(v??'');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
 el('export-csv').onclick=()=>{
-  const rows=[['Plant','Variety','Quantity','Icon category','Flower color','Planted','Archived','Location','Notes','Map X','Map Y','Catalogue ID','Scientific name','Height (ft)','Spread (ft)','Manual flowering months'],...data.plants.map(p=>[p.name,p.variety,p.quantity,p.category,p.color,p.planted,p.archived,locationName(p),p.notes,...plantPosition(p),p.catalogueId||'',p.scientificName||'',p.heightFt??'',p.spreadFt??'',p.bloomMonths?.join(';')||''])];
+  const rows=[['Plant','Variety','Quantity','Icon category','Flower color','Planted','Archived','Location','Notes','Map X','Map Y','Catalogue ID','Scientific name','Height (ft)','Spread (ft)','Manual flowering months','Planting method','Days since planting / at archive','Estimated stage'],...data.plants.map(p=>[p.name,p.variety,p.quantity,p.category,p.color,p.planted,p.archived,locationName(p),p.notes,...plantPosition(p),p.catalogueId||'',p.scientificName||'',p.heightFt??'',p.spreadFt??'',p.bloomMonths?.join(';')||'',p.startType||'',PlantdGrowth.info(p,today()).days??'',PlantdGrowth.info(p,today()).stage])];
   const url=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
   const a=document.createElement('a');a.href=url;a.download='plantd-plantings.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 
+let lastAgeDate=today();
+function refreshPlantAges(){const date=today();if(date!==lastAgeDate){lastAgeDate=date;updatePlantPanel();if(draft)renderGrowthForm();}}
+window.addEventListener('focus',refreshPlantAges);document.addEventListener?.('visibilitychange',refreshPlantAges);
+if(typeof setInterval==='function')setInterval(refreshPlantAges,60000);
 window.addEventListener('resize',()=>render());
 render();
 setCloudControls();

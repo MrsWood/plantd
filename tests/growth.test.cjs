@@ -1,0 +1,21 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const ctx=vm.createContext({});vm.runInContext(fs.readFileSync('growth.js','utf8'),ctx);
+const info=(p,date)=>{ctx.p=p;ctx.date=date;return JSON.parse(JSON.stringify(vm.runInContext('PlantdGrowth.info(p,date)',ctx)));};
+assert.equal(info({planted:'2026-12-30'},'2027-01-01').days,2);
+assert.equal(info({planted:'2024-02-28'},'2024-03-01').days,2);
+assert.equal(info({planted:'2026-03-07'},'2026-03-09').days,2); // DST start
+assert.equal(info({planted:'2026-11-01'},'2026-11-02').days,1);
+assert.equal(info({planted:'2027-01-01'},'2027-01-01').days,0);
+assert.equal(info({planted:'2027-01-04'},'2027-01-01').stage,'Planned');
+assert.equal(info({planted:''},'2027-01-01').days,null);
+assert.equal(info({planted:'2026-03-01',archived:'2026-03-11'},'2027-01-01').days,10);
+assert.equal(info({planted:'2026-03-01',archived:'2026-03-11'},'2027-01-01').stage,'Archived');
+assert.equal(info({name:'Radish',category:'root',planted:'2026-05-01'},'2026-05-25').stage,'Estimated maturity window');
+assert.match(info({name:'Radish',category:'root',planted:'2026-05-01'},'2026-05-25').detail,/Assumes direct-sown seed/);
+assert.equal(info({name:'Tomato',category:'tomato',planted:'2026-06-01',startType:'transplant'},'2026-08-12').stage,'Estimated maturity window');
+assert.equal(info({name:'Tomato',category:'tomato',planted:'2026-06-01',startType:'seed'},'2026-08-12').stage,'Ongoing growth');
+assert.equal(info({name:'Magnolia',category:'tree',planted:'2025-06-01'},'2027-01-01').stage,'Long-term establishment / growth');
+assert.equal(info({name:'Garlic',category:'garlic',planted:'2026-10-15'},'2027-01-01').stage,'Possible dormant / rooting phase');
+assert.equal(info({name:'Radish',category:'root',planted:'2026-12-01'},'2027-01-01').stage,'Seasonal growth uncertain');
+assert.equal(info({name:'Watermelon',category:'fruit',planted:'2026-06-01'},'2026-06-23').stage,'Establishment phase');
+console.log('PASS: calendar-day age across years, leap day and DST; future/unknown/archive, seed vs transplant, perennial and winter stages.');

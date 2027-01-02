@@ -7,6 +7,8 @@
 <script src="model.js" defer></script>
 <script src="common-bloom.js" defer></script>
 <script src="scene3d.js" defer></script>
+<script src="growth.js" defer></script>
+<script src="photos.js" defer></script>
 <script src="garden.js" defer></script>
 </head>
 <body>
@@ -77,8 +79,11 @@
             <div id="catalogue-season" class="catalogue-season small" hidden></div>
             <div class="form-row"><div><label for="plant-category">Icon</label><select id="plant-category"></select></div><div><label for="plant-qty">Quantity</label><div class="qty-stepper"><button id="qty-minus" type="button" aria-label="Decrease quantity">−</button><input id="plant-qty" type="number" min="1" max="10000" inputmode="numeric" required value="1"><button id="qty-plus" type="button" aria-label="Increase quantity">+</button></div></div></div>
             <p id="plant-location" class="small"></p>
+            <section id="growth-card" class="growth-card" aria-label="Planting age and estimated stage"><div class="growth-head"><strong id="growth-age"></strong><span id="growth-stage"></span></div><progress id="growth-progress" max="1" value="0" hidden aria-label="Progress toward estimated earliest maturity"></progress><p id="growth-detail" class="small"></p><a id="growth-source" target="_blank" rel="noopener" hidden>Growth timing source ↗</a></section>
+            <details id="photo-panel" hidden><summary>📷 Plant photos</summary><p class="small" id="photo-storage-note"></p><div class="photo-actions" id="photo-actions"><label class="button" for="photo-input">Add photo</label><input type="file" id="photo-input" accept="image/*" hidden><button type="button" id="photo-refresh">Refresh</button></div><p id="photo-status" class="small" role="status"></p><div id="photo-list" class="photo-list"></div><p class="small" id="photo-new-note" hidden>Save the planting first, then reopen it to add photos.</p></details>
             <details id="plant-more"><summary>Details: planting date, variety, color &amp; notes</summary>
               <label for="plant-date">Planted (blank if unknown)</label><input id="plant-date" type="date">
+              <label for="plant-start">Planted as (optional)</label><select id="plant-start"><option value="">Auto / not specified</option><option value="seed">Seed, direct sown</option><option value="transplant">Transplant / seedling</option><option value="bulb">Bulb / tuber / clove</option><option value="established">Established plant</option></select>
               <label for="plant-variety">Variety</label><input id="plant-variety" maxlength="80" placeholder="Optional">
               <label for="plant-color">Flower color</label><select id="plant-color"><option value="">Default</option><option value="yellow">Yellow</option><option value="pink">Pink</option><option value="white">White</option><option value="purple">Purple</option><option value="red">Red</option><option value="orange">Orange</option><option value="blue">Blue</option></select>
               <div class="form-row"><div><label for="plant-height">Height (ft, optional)</label><input id="plant-height" type="number" min=".05" max="350" step="any" inputmode="decimal" placeholder="Auto"></div><div><label for="plant-spread">Spread (ft, optional)</label><input id="plant-spread" type="number" min=".05" max="350" step="any" inputmode="decimal" placeholder="Auto"></div></div>

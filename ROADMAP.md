@@ -19,6 +19,8 @@
 - [x] Expected flowering month preview: catalogue lookup, manual month overrides, distinct expected/outside/unknown states (mocked).
 - [ ] Expand verified seasonal coverage and build planting-calendar recommendations.
 - [ ] Optional freeform group extent; row planting deferred by owner. Quantity-based groups remain supported.
+- [x] Automatic planting ages (calendar days, archived age frozen) and approximate growth-stage estimates with optional planting method.
+- [x] Photo journal per saved planting; private Drive adapter and local IndexedDB adapter. Mock tests cover owner isolation, listing, upload, removal and size limits; live upload/phone QA pending.
 - [ ] Verify typical entry takes 5–15 seconds.
 
 ## 3. Usability and persistence
@@ -27,7 +29,8 @@
 - [x] Mobile bottom-sheet plant entry, recent choices, quantity stepper, tap/pan separation and pinch zoom (logic tests; live iPhone verification pending).
 - [x] JSON-text client/server transport and non-sensitive load error diagnostics, validated with mocked Apps Script calls.
 - [ ] End-to-end browser QA, backups/restore and save failure recovery on deployed app.
-- [ ] Optional GitHub Pages demo deployment (GitHub remains source of truth; Apps Script is the private development/live host).
+- [x] Owner confirmed local GitHub page works (GitHub remains source of truth; Apps Script is the private development/live host).
+- [ ] Validate new Drive scope and photo upload on the actual private app.
 
 The public demo is fictional and browser-local. The private layout is never committed.
 

@@ -106,3 +106,51 @@ assert.equal(info.url,'https://script.google.com/macros/s/test-only/dev');
 active='other@example.invalid';assertThrows('getAppInfoJson()');active='owner@example.invalid';
 assert.equal(run('readGarden()').revision,13);
 console.log('PASS: dimensions round trip, validation, owner-guarded version check without garden mutation.');
+
+vm.runInContext(fs.readFileSync('apps-script/photos.gs','utf8'),ctx);
+let serial=0,rootCreated=0,allFolders=new Map();
+function iterator(array){let i=0;return {hasNext:()=>i<array.length,next:()=>array[i++]};}
+class MockFile{
+  constructor(blob){this.blob=blob;this.id='f'+(++serial);this.trashed=false;}
+  getId(){return this.id;} getName(){return this.blob.name;} getMimeType(){return this.blob.mime;}
+  getSize(){return this.blob.bytes.length;} getDateCreated(){return new Date('2027-01-01T12:00:00Z');}
+  isTrashed(){return this.trashed;} setTrashed(v){this.trashed=v;} getBlob(){return {getBytes:()=>this.blob.bytes};}
+}
+class Folder{
+  constructor(name){this.name=name;this.id='d'+(++serial);this.children=[];this.files=[];allFolders.set(this.id,this);}
+  getId(){return this.id;} getFoldersByName(name){return iterator(this.children.filter(f=>f.name===name));}
+  createFolder(name){const f=new Folder(name);this.children.push(f);return f;} getFiles(){return iterator(this.files);}
+  createFile(blob){const f=new MockFile(blob);this.files.push(f);return f;}
+}
+ctx.DriveApp={getRootFolder:()=>({getId:()=> 'root'}),createFolder:name=>{rootCreated++;return new Folder(name);},getFolderById:id=>allFolders.get(id)};
+ctx.Utilities={base64Decode:s=>Array.from(Buffer.from(s,'base64')),base64Encode:b=>Buffer.from(b).toString('base64'),newBlob:(bytes,mime,name)=>({bytes,mime,name}),getUuid:()=> 'test-'+(++serial)};
+ctx.jpeg=Buffer.from([255,216,255,217]).toString('base64');
+assert.deepEqual(run('JSON.parse(listPlantPhotosJson("plant1")).photos'),[]);
+assert.equal(rootCreated,0);
+assertThrows('uploadPlantPhotoJson("unknown",jpeg)');
+assertThrows('uploadPlantPhotoJson("plant1","YWJjZA==")');
+assert.equal(rootCreated,0);
+let meta=run('JSON.parse(uploadPlantPhotoJson("plant1",jpeg)).photo');ctx.photo=meta.id;
+assert.equal(rootCreated,1);
+assert.equal(run('JSON.parse(listPlantPhotosJson("plant1")).photos.length'),1);
+assert.equal(run('JSON.parse(readPlantPhotoJson("plant1",photo)).base64'),ctx.jpeg);
+assert.equal(run('readGarden().revision'),13);
+ctx.input.plants[0].startType='bulb';ctx.input.plants.push({...ctx.input.plants[0],id:'plant2'});
+assert.deepEqual(run('saveGarden(input,13)'),{ok:true,revision:14});
+assert.equal(run('readGarden().data.plants[0].startType'),'bulb');
+assertThrows('saveGarden({...input,plants:[{...input.plants[0],startType:"invalid"}]},14)');
+assertThrows('readPlantPhotoJson("plant2",photo)');
+assertThrows('deletePlantPhotoJson("plant2",photo)');
+assert.equal(run('JSON.parse(listPlantPhotosJson("plant2")).photos.length'),0);
+active='other@example.invalid';
+for(const expr of ['authorizePlantdPhotos()','listPlantPhotosJson("plant1")','uploadPlantPhotoJson("plant1",jpeg)','readPlantPhotoJson("plant1",photo)','deletePlantPhotoJson("plant1",photo)'])assertThrows(expr);
+active='owner@example.invalid';
+assert.deepEqual(run('JSON.parse(deletePlantPhotoJson("plant1",photo))'),{ok:true});
+assert.equal(run('JSON.parse(listPlantPhotosJson("plant1")).photos.length'),0);
+assertThrows('readPlantPhotoJson("plant1",photo)');
+for(let i=0;i<30;i++)run('uploadPlantPhotoJson("plant1",jpeg)');
+assertThrows('uploadPlantPhotoJson("plant1",jpeg)');
+assert.equal(run('JSON.parse(listPlantPhotosJson("plant1")).photos.length'),30);
+assert.equal(run('readGarden().revision'),14);
+assert(!locked);assert.equal(rootCreated,1);
+console.log('PASS: Drive photos lazy folder creation, upload, list, read, trash, per-plant and owner access, format/limits, optional growth method and no garden revision mutation.');
